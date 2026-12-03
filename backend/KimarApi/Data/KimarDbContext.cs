@@ -5,11 +5,14 @@ namespace KimarApi.Data;
 
 public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContext(options)
 {
+    public DbSet<ConfiguracionFiscal> ConfiguracionFiscal => Set<ConfiguracionFiscal>();
+    public DbSet<CambioConfiguracionFiscal> CambiosConfiguracionFiscal => Set<CambioConfiguracionFiscal>();
     public DbSet<ComisionDocumento> ComisionDocumentos => Set<ComisionDocumento>();
     public DbSet<ComisionDetalle> ComisionDetalles => Set<ComisionDetalle>();
     public DbSet<ComisionAplicacion> ComisionAplicaciones => Set<ComisionAplicacion>();
     public DbSet<ComprobanteFiscal> ComprobantesFiscales => Set<ComprobanteFiscal>();
     public DbSet<IntentoFiscal> IntentosFiscales => Set<IntentoFiscal>();
+    public DbSet<RenglonFiscalLibre> RenglonesFiscalesLibres => Set<RenglonFiscalLibre>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Vendedor> Vendedores => Set<Vendedor>();
     public DbSet<Cliente> Clientes => Set<Cliente>();
@@ -41,6 +44,8 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
+        model.Entity<ConfiguracionFiscal>().Property(c => c.Id).ValueGeneratedNever();
+        model.Entity<ConfiguracionFiscal>().ToTable(t => t.HasCheckConstraint("CK_ConfiguracionFiscal_Unica", "\"Id\" = 1"));
         model.Entity<Cliente>().Property(c => c.DiasPlazoPago).HasDefaultValue(15).ValueGeneratedNever();
         model.Entity<PagoCliente>().HasIndex(p => p.OperacionId).IsUnique();
         model.Entity<PagoCliente>().HasOne(p => p.Cliente).WithMany().HasForeignKey(p => p.ClienteId).OnDelete(DeleteBehavior.Restrict);
@@ -62,6 +67,12 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
         model.Entity<ComprobanteFiscal>().HasIndex(c => new { c.Estado, c.ProximoIntento });
         model.Entity<ComprobanteFiscal>().HasIndex(c => c.ComprobanteOrigenId).IsUnique();
         model.Entity<ComprobanteFiscal>().HasIndex(c => c.ReemplazaId).IsUnique();
+        model.Entity<ComprobanteFiscal>().HasIndex(c => c.OperacionLibreId).IsUnique();
+        model.Entity<ComprobanteFiscal>().HasIndex(c => new { c.Origen, c.Fecha });
+        model.Entity<ComprobanteFiscal>().HasIndex(c => c.ReceptorCuit);
+        model.Entity<RenglonFiscalLibre>().HasOne(r => r.ComprobanteFiscal).WithMany(c => c.RenglonesLibres).HasForeignKey(r => r.ComprobanteFiscalId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RenglonFiscalLibre>().HasIndex(r => new { r.ComprobanteFiscalId, r.Orden }).IsUnique();
+        model.Entity<RenglonFiscalLibre>().HasIndex(r => r.ProductoId);
         model.Entity<ComprobanteFiscal>().HasOne(c => c.Venta).WithMany(v => v.Comprobantes).HasForeignKey(c => c.VentaId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<IntentoFiscal>().HasOne(i => i.ComprobanteFiscal).WithMany(c => c.Historial).HasForeignKey(i => i.ComprobanteFiscalId).OnDelete(DeleteBehavior.Restrict);
 

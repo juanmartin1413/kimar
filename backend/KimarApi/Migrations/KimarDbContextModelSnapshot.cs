@@ -98,6 +98,46 @@ namespace KimarApi.Migrations
                     b.ToTable("Calidades");
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.CambioConfiguracionFiscal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AmbienteAnterior")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("AmbienteNuevo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("EmisorAnterior")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("EmisorNuevo")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime>("Fecha")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CambiosConfiguracionFiscal");
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.Cliente", b =>
                 {
                     b.Property<Guid>("Id")
@@ -422,6 +462,10 @@ namespace KimarApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AccionRevision")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("Ambiente")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -434,11 +478,14 @@ namespace KimarApi.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<Guid>("ClienteId")
+                    b.Property<Guid?>("ClienteId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("ComprobanteOrigenId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ConfirmadoEn")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CuitEmisor")
                         .IsRequired()
@@ -488,6 +535,11 @@ namespace KimarApi.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<string>("Moneda")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
                     b.Property<string>("Motivo")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -502,13 +554,39 @@ namespace KimarApi.Migrations
                     b.Property<string>("ObservacionesArca")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("OperacionLibreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<DateTime?>("ProximoIntento")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("PuntoVenta")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ReceptorCondicionIva")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReceptorCuit")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<string>("ReceptorDomicilio")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("ReceptorRazonSocial")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid?>("ReemplazaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RevisionOrigenId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("RutaPdf")
@@ -542,12 +620,19 @@ namespace KimarApi.Migrations
                     b.HasIndex("ComprobanteOrigenId")
                         .IsUnique();
 
+                    b.HasIndex("OperacionLibreId")
+                        .IsUnique();
+
+                    b.HasIndex("ReceptorCuit");
+
                     b.HasIndex("ReemplazaId")
                         .IsUnique();
 
                     b.HasIndex("VentaId");
 
                     b.HasIndex("Estado", "ProximoIntento");
+
+                    b.HasIndex("Origen", "Fecha");
 
                     b.HasIndex("Ambiente", "CuitEmisor", "PuntoVenta", "Tipo", "Numero")
                         .IsUnique();
@@ -587,6 +672,38 @@ namespace KimarApi.Migrations
                     b.HasIndex("ProveedorId");
 
                     b.ToTable("CompromisosProveedor");
+                });
+
+            modelBuilder.Entity("KimarApi.Models.Entities.ConfiguracionFiscal", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Ambiente")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("EmisorId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ConfiguracionFiscal", t =>
+                        {
+                            t.HasCheckConstraint("CK_ConfiguracionFiscal_Unica", "\"Id\" = 1");
+                        });
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.ContadorRemito", b =>
@@ -1207,6 +1324,65 @@ namespace KimarApi.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Proveedores");
+                });
+
+            modelBuilder.Entity("KimarApi.Models.Entities.RenglonFiscalLibre", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Alicuota")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("Cantidad")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("ComprobanteFiscalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<decimal>("Iva")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("Neto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Precio")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("ProductoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Unidad")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("ComprobanteFiscalId", "Orden")
+                        .IsUnique();
+
+                    b.ToTable("RenglonesFiscalesLibres");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.StockPorProducto", b =>
@@ -1894,6 +2070,17 @@ namespace KimarApi.Migrations
                     b.Navigation("Proveedor");
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.RenglonFiscalLibre", b =>
+                {
+                    b.HasOne("KimarApi.Models.Entities.ComprobanteFiscal", "ComprobanteFiscal")
+                        .WithMany("RenglonesLibres")
+                        .HasForeignKey("ComprobanteFiscalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ComprobanteFiscal");
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.StockPorProducto", b =>
                 {
                     b.HasOne("KimarApi.Models.Entities.Calidad", "Calidad")
@@ -2035,6 +2222,8 @@ namespace KimarApi.Migrations
             modelBuilder.Entity("KimarApi.Models.Entities.ComprobanteFiscal", b =>
                 {
                     b.Navigation("Historial");
+
+                    b.Navigation("RenglonesLibres");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.CompromisoProv", b =>

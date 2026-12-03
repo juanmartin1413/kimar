@@ -20,10 +20,15 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
     }
     [HttpPost("preview")]
     public async Task<IActionResult> Preview(PreviewFacturaRequest req) => Ok(FacturacionService.Map(await svc.PreviewAsync(req, UserId)));
+    [HttpPost("libres/preview")]
+    public async Task<IActionResult> PreviewLibre(PreviewLibreRequest req) => Ok(FacturacionService.Map(await svc.PreviewLibreAsync(req, UserId, HttpContext.RequestAborted)));
+    [HttpPost("libres")]
+    public async Task<IActionResult> ConfirmarLibre(ConfirmarLibreRequest req) => Accepted(FacturacionService.Map(await svc.ConfirmarLibreAsync(req, UserId, HttpContext.RequestAborted)));
     [HttpGet]
     public async Task<IActionResult> Listar([FromQuery] Guid? ventaId, [FromQuery] string? estado, [FromQuery] int pagina = 1,
         [FromQuery] DateOnly? fechaDesde = null, [FromQuery] DateOnly? fechaHasta = null,
-        [FromQuery] Guid? clienteId = null, [FromQuery] string? numero = null, [FromQuery] bool todasFechas = false)
+        [FromQuery] Guid? clienteId = null, [FromQuery] string? numero = null, [FromQuery] bool todasFechas = false,
+        [FromQuery] string? origen = null, [FromQuery] string? receptor = null)
     {
         if (!ventaId.HasValue && !todasFechas && fechaDesde is null && fechaHasta is null)
         {
@@ -31,7 +36,20 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
             fechaDesde = fechaHasta.Value.AddDays(-6);
         }
         if (fechaDesde > fechaHasta) return BadRequest(new { error = "Fecha desde no puede ser posterior a Fecha hasta." });
-        var q = db.ComprobantesFiscales.AsNoTracking().Where(c => c.VentaId != null);
+        var q = db.ComprobantesFiscales.AsNoTracking().Where(c => c.VentaId != null || c.Origen == "libre" && c.ConfirmadoEn != null);
+        if (!string.IsNullOrEmpty(origen))
+        {
+            if (origen is not ("venta" or "libre")) return BadRequest(new { error = "Origen inválido." });
+            q = q.Where(c => c.Origen == origen);
+        }
+        if (!string.IsNullOrWhiteSpace(receptor))
+        {
+            var search = receptor.Trim().ToLower();
+            var cuit = FiscalRules.NormalizeCuit(search);
+            q = q.Where(c => (c.ReceptorRazonSocial != null && c.ReceptorRazonSocial.ToLower().Contains(search)) ||
+                (c.ReceptorCuit != null && c.ReceptorCuit.Contains(cuit)) ||
+                (c.Origen == "venta" && c.DatosJson.ToLower().Contains(search)));
+        }
         if (ventaId.HasValue) q = q.Where(c => c.VentaId == ventaId);
         if (!string.IsNullOrWhiteSpace(estado)) q = q.Where(c => c.Estado == estado);
         if (fechaDesde.HasValue) q = q.Where(c => c.Fecha >= fechaDesde.Value);
@@ -74,7 +92,7 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
     public async Task<IActionResult> Reintentar(Guid id)
     {
         var c = await db.ComprobantesFiscales.FindAsync(id);
-        if (c is null || c.VentaId is null) return NotFound();
+        if (c is null || (c.VentaId is null && !(c.Origen == "libre" && c.ConfirmadoEn != null))) return NotFound();
         await using var gate = new FiscalLock(db, FiscalRules.LockKey($"{c.Ambiente}:{c.CuitEmisor}:{c.PuntoVenta}:{c.Tipo}"));
         if (!await gate.TryAcquireAsync(HttpContext.RequestAborted)) return Conflict(new { error = "Hay una emisión en curso. Volvé a consultar." });
         await db.Entry(c).ReloadAsync();

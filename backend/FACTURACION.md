@@ -4,30 +4,29 @@ Implementación inicial: facturas A y notas de crédito A totales, bienes nacion
 
 ## Configuración
 
-La API lee estas variables (reiniciar el servicio tras cambiarlas):
+La API lee estas variables (reiniciar el servicio tras cambiarlas). La SAS es el único emisor. ARCA_ENVIRONMENT define el ambiente inicial; después de guardar desde Configuración, prevalece el ambiente persistido en la base. Ver [puesta en marcha de KIMAR SAS y switch de ambiente](FACTURACION-SAS.md).
 
 ```text
 ARCA_ENVIRONMENT=homologation
-FACTURACION_EMISOR_ACTIVO=dueno
 Facturacion__ReintentoMinutos=15
-Facturacion__Emisores__dueno__Cuit=<CUIT sin guiones>
-Facturacion__Emisores__dueno__RazonSocial=<razón social>
-Facturacion__Emisores__dueno__Domicilio=<domicilio fiscal>
-Facturacion__Emisores__dueno__IngresosBrutos=<inscripción>
-Facturacion__Emisores__dueno__InicioActividades=2020-01-01
-Facturacion__Emisores__dueno__homologation__PuntoVenta=1
-Facturacion__Emisores__dueno__homologation__CertificadoPath=/run/secrets/arca-test.crt
-Facturacion__Emisores__dueno__homologation__ClavePrivadaPath=/run/secrets/arca-test.key
-Facturacion__Emisores__dueno__production__PuntoVenta=<punto habilitado>
-Facturacion__Emisores__dueno__production__CertificadoPath=/run/secrets/arca-prod.crt
-Facturacion__Emisores__dueno__production__ClavePrivadaPath=/run/secrets/arca-prod.key
+Facturacion__Emisores__sas__Cuit=30719717485
+Facturacion__Emisores__sas__RazonSocial=TESOROS MARINOS
+Facturacion__Emisores__sas__Domicilio=Miller 2232, piso 1, departamento D, CABA, CP 1431
+Facturacion__Emisores__sas__IngresosBrutos=<inscripción>
+Facturacion__Emisores__sas__InicioActividades=<AAAA-MM-DD confirmado>
+Facturacion__Emisores__sas__homologation__PuntoVenta=<punto de pruebas SAS>
+Facturacion__Emisores__sas__homologation__CertificadoPath=/run/secrets/arca-test.crt
+Facturacion__Emisores__sas__homologation__ClavePrivadaPath=/run/secrets/arca-test.key
+Facturacion__Emisores__sas__production__PuntoVenta=<punto habilitado>
+Facturacion__Emisores__sas__production__CertificadoPath=/run/secrets/arca-prod.crt
+Facturacion__Emisores__sas__production__ClavePrivadaPath=/run/secrets/arca-prod.key
 ```
 
 Certificado X.509 y clave privada RSA en PEM, con permisos restringidos al proceso. Nunca cargar secretos en el frontend o Git. Registrar la asociación al servicio `wsfe` y un punto de venta para Web Services. Los valores son propios de cada ambiente; homologación no habilita producción. Sin configuración, la pantalla informa qué falta y no inventa credenciales.
 
-Alternativa para Railway: definir `Facturacion__Emisores__dueno__homologation__CertificadoPem` y `Facturacion__Emisores__dueno__homologation__ClavePrivadaPem` con el contenido completo de cada archivo, conservando encabezados y saltos de línea reales. Se leen directamente en memoria, sin crear archivos en el contenedor. Ambas variables deben estar completas; tienen prioridad sobre las rutas. No se mezclan un PEM y un archivo ni se toman credenciales de otro ambiente. Para producción se usan las mismas variables bajo `production`. Ver [secuencia de pruebas en Railway](FACTURACION-RAILWAY.md).
+Alternativa para Railway: definir `Facturacion__Emisores__sas__homologation__CertificadoPem` y `Facturacion__Emisores__sas__homologation__ClavePrivadaPem` con el contenido completo de cada archivo, conservando encabezados y saltos de línea reales. Se leen directamente en memoria, sin crear archivos en el contenedor. Ambas variables deben estar completas; tienen prioridad sobre las rutas. No se mezclan un PEM y un archivo ni se toman credenciales de otro ambiente. Para producción se usan las mismas variables bajo `production`. Ver [secuencia de pruebas en Railway](FACTURACION-RAILWAY.md).
 
-Para la SAS agregar otro perfil bajo `Facturacion__Emisores__sas__...` y cambiar `FACTURACION_EMISOR_ACTIVO=sas`. No reemplazar el CUIT ni punto de venta del perfil del dueño: las solicitudes existentes, NC y reemplazos conservan su emisor original. Mantener ese perfil y sus credenciales mientras se deban resolver operaciones anteriores. La integración supone emisores responsables inscriptos habilitados para comprobantes A ordinarios; otros regímenes requieren ampliar el alcance.
+El único emisor es TESOROS MARINOS (SAS), con marca KIMAR. La configuración usa exclusivamente `Facturacion__Emisores__sas__...`; la antigua variable FACTURACION_EMISOR_ACTIVO ya no selecciona emisores. El switch solo cambia el ambiente. Se parte de una base nueva, sin migrar ni conservar operaciones de prueba del dueño. Se mantiene el alcance de FC A y NC A comunes.
 
 ## Persistencia y despliegue
 
@@ -54,6 +53,34 @@ Una venta de homologación también afecta stock y cuenta corriente en la base d
 
 ## Interfaces
 
+### Facturas libres
+
+Desde Facturación → «Nueva factura libre», admin y gestor pueden emitir FC A sin pedido ni venta. Se mantiene el alcance de bienes en PES, precios netos e IVA 21%. Cliente y productos son referencias opcionales: se autocompletan al seleccionarlos y todos los datos se pueden editar para el comprobante sin cambiar las fichas. Quitar una referencia conserva los valores cargados. Los receptores y productos manuales no se incorporan automáticamente al catálogo.
+
+La carga exige revisión del backend y confirmación explícita. No hay borradores recuperables para terminar otro día: las revisiones técnicas no aparecen en el listado ni entran al worker. La confirmación usa un UUID idempotente y una revisión inmutable, del mismo usuario y de hasta 24 horas, con fecha y configuración fiscal vigentes. La web conserva en la sesión de la pestaña el identificador de una confirmación cuya respuesta pudo perderse, para recuperar la misma operación después de recargar. No modifica una fecha vencida automáticamente.
+
+Las libres no crean ventas, deuda, cobranzas, comisiones ni movimientos de stock. Sus estados, conciliación y PDF usan el mismo circuito que las ventas. Admin y gestor pueden corregir solicitudes rechazadas o que requieren atención, siempre sin número reservado; las emisiones inciertas deben conciliarse primero. La NC total permite «anular factura» o «corregir y refacturar». Un reemplazo requiere NC autorizada por corrección, admite editar receptor e ítems y conserva el emisor/ambiente original. La NC conserva los ítems y receptor originales. No se permite una segunda NC total ni un segundo reemplazo para el mismo comprobante.
+
+Endpoints:
+
+- `POST /api/facturacion/libres/preview`: `clienteId?`, `receptor`, `fecha`, `items[{productoId?,descripcion,unidad,cantidad,precioUnitario}]`, `observaciones?`. Para corrección/reemplazo: `comprobanteId` y `accion` (`corregir` o `reemplazar`). Devuelve `ComprobanteFiscalDto` con la revisión calculada.
+- `POST /api/facturacion/libres`: `{revisionId, operacionId}`. Devuelve 202 con el comprobante encolado, o recupera el resultado de la misma operación. Un UUID no se puede reutilizar con otra revisión o usuario.
+- El listado admite `origen=venta|libre` y `receptor` (razón social/CUIT), además de sus filtros anteriores. El DTO incorpora `origen` y `clienteId`; los ítems conservan `productoId` opcional.
+
+Persistencia: aplicar `AddFacturasLibres` antes de desplegar web. Los comprobantes existentes, incluso revisiones sin venta, reciben origen `venta`. `ClienteId` pasa a ser nullable. Para libres, `ComprobantesFiscales` conserva columnas de receptor, moneda, importes, usuario, confirmación y relaciones; `RenglonesFiscalesLibres` conserva cantidades, precios, unidad, descripción, producto opcional e impuestos. `DatosJson` sigue siendo la copia histórica para emisión/PDF. Se actualizan juntos en una transacción; las correcciones dejan el estado anterior y usuario en `IntentosFiscales`, además de su revisión. La distribución de centavos de IVA se hace en orden de renglón para que coincida con el IVA total enviado a ARCA.
+
+Para estadísticas excluir revisiones mediante `Origen = 'libre' AND ConfirmadoEn IS NOT NULL`; para importes efectivamente facturados agregar `Estado = 'autorizado'`, separar ambiente y emisor y restar las NC (`Tipo = 3`). No sumar las revisiones ni descartar la factura original de una cadena: factura + NC + reemplazo expresa el neto fiscal. Ejemplo de consulta mensual:
+
+```sql
+SELECT "Ambiente", "CuitEmisor", date_trunc('month', "Fecha") AS mes,
+       SUM(CASE WHEN "Tipo" = 3 THEN -"Total" ELSE "Total" END) AS total_neto_fiscal
+FROM "ComprobantesFiscales"
+WHERE "Origen" = 'libre' AND "ConfirmadoEn" IS NOT NULL AND "Estado" = 'autorizado'
+GROUP BY "Ambiente", "CuitEmisor", date_trunc('month', "Fecha");
+```
+
+El detalle relacional permite agrupar por producto o descripción/unidad para ítems libres. Respaldar base y archivos antes del despliegue; no revertir la migración después de emitir libres. Esta funcionalidad no habilita tipos fiscales nuevos ni requiere cambiar el punto de venta.
+
 `/api/facturacion`: configuración pública sin secretos, preview, listado paginado (50), detalle, historial de intentos y PDF. Acciones por comprobante: `reintentar`, `corregir`, `nota-credito`, `reemplazar`.
 
 El alta de venta agrega `emitirFactura`, `borradorFiscalId` y `operacionId` (UUID idempotente). Devuelve ID y estado fiscal inicial. La venta expone IVA, crédito aplicado y estado fiscal. El backend protege los datos comerciales de ventas con solicitud fiscal, incluso antes de la autorización.
@@ -70,10 +97,6 @@ Sin `KIMAR_TEST_DB`, las pruebas de integración se marcan inconclusas. Los test
 
 Se verificó compilación backend, build web y 10 pruebas. Falta validar punta a punta con certificados reales de homologación antes de habilitar producción; tampoco se realizó una emisión productiva. Los tickets WSAA se conservan en memoria y se renuevan antes del vencimiento: un reinicio exige autenticación nuevamente. Certificados, autorizaciones, tipos fiscales habilitados y diseño final del comprobante requieren validación con los datos reales del emisor.
 
-### Conexión real de homologación verificada — 11/11/2026 (Argentina)
+### Puesta en marcha SAS
 
-Se verificó la correspondencia del certificado PEM y su clave privada, y se autenticó contra WSAA usando el `ArcaClient` del módulo. La autorización al servicio `wsfe` permitió consultar WSFE: `FECompUltimoAutorizado` devolvió 0 para factura A (tipo 1) y NC A (tipo 3), ambas en punto de venta 1. `FEParamGetPtosVenta` devolvió código 602, «Sin Resultados»; por lo tanto, no se confirmó un punto de venta habilitado mediante ese listado.
-
-La prueba fue de solo lectura, con configuración temporal, sin iniciar la API, modificar bases ni emitir comprobantes. No dejó configurado el perfil fiscal definitivo del emisor. Sigue pendiente la prueba de emisión y consulta de factura A y NC A en homologación. En WSASS, usar alias alfanuméricos sin guiones (por ejemplo, `kimartest`).
-
-Fuentes: [WSAA](https://www.afip.gob.ar/ws/documentacion/wsaa.asp), [manual WSFEv1](https://www.afip.gob.ar/fe/ayuda/documentos/wsfev1-RG-4291.pdf), [QR](https://www.afip.gob.ar/fe/qr/documentos/QRespecificaciones.pdf). El manual pudo consultarse durante implementación; el relevamiento inicial había registrado timeouts.
+La homologación anterior del dueño no valida las credenciales de la SAS. Preparar y probar los dos ambientes de la SAS según [el instructivo vigente](FACTURACION-SAS.md).

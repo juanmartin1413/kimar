@@ -35,6 +35,7 @@ var jwtAudience = builder.Configuration["Jwt:Audience"]!;
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opt =>
     {
+        opt.EventsType = typeof(UsuarioJwtEvents);
         opt.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -48,6 +49,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddScoped<UsuarioJwtEvents>();
 
 // ── Services ──────────────────────────────────────────────────────────────────
 builder.Services.AddScoped<AuthService>();
@@ -58,7 +60,8 @@ builder.Services.AddScoped<FormaPagoProveedorService>();
 builder.Services.AddScoped<CompraService>();
 builder.Services.AddScoped<AdjuntoService>();
 builder.Services.AddScoped<EntregaService>();
-builder.Services.AddSingleton<FiscalConfig>();
+builder.Services.AddScoped<FiscalConfig>();
+builder.Services.AddScoped<ConfiguracionFiscalService>();
 builder.Services.AddScoped<FacturacionService>();
 builder.Services.AddScoped<FiscalProcessor>();
 builder.Services.AddScoped<FiscalPdf>();

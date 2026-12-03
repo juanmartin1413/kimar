@@ -9,7 +9,7 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
     public async Task ProcessAsync(Guid id, CancellationToken ct)
     {
         var c = await db.ComprobantesFiscales.FirstOrDefaultAsync(c => c.Id == id, ct);
-        if (c is null || c.Estado == "borrador") return;
+        if (c is null || c.Estado == "borrador" || (c.VentaId is null && !(c.Origen == "libre" && c.ConfirmadoEn != null))) return;
         await using var gate = new FiscalLock(db, FiscalRules.LockKey($"{c.Ambiente}:{c.CuitEmisor}:{c.PuntoVenta}:{c.Tipo}"));
         if (!await gate.TryAcquireAsync(ct)) return;
         await db.Entry(c).ReloadAsync(ct);
@@ -53,19 +53,25 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
             }
             // Autorización y efecto comercial se confirman juntos; nunca duplicar el ajuste al recuperar.
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var moneyKey = FiscalRules.LockKey("cobranza:" + c.VentaId);
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({moneyKey})", ct);
+            if (c.VentaId.HasValue)
+            {
+                var moneyKey = FiscalRules.LockKey("cobranza:" + c.VentaId);
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({moneyKey})", ct);
+            }
             c.Cae = authorization.Cae; c.VencimientoCae = authorization.Vencimiento;
             c.ObservacionesArca = authorization.Observaciones; c.Estado = "autorizado";
             c.AutorizadoEn = DateTime.UtcNow; c.ProximoIntento = null; c.UltimoError = null;
-            var venta = await db.Ventas.Include(v => v.Cobranzas).FirstAsync(v => v.Id == c.VentaId, ct);
-            if (c.Tipo == 1) venta.NroFactura = $"{c.PuntoVenta:D5}-{c.Numero:D8}";
-            if (c.Tipo == 3 && c.EfectoComercial == "anular_venta")
+            if (c.VentaId.HasValue)
             {
-                venta.CreditoAplicado = venta.Total;
-                // No borrar pagos, no inventar reintegros, no devolver stock automáticamente.
-                foreach (var compromiso in venta.Cobranzas) compromiso.Estado = "cancelado";
-                venta.Estado = "pagado";
+                var venta = await db.Ventas.Include(v => v.Cobranzas).FirstAsync(v => v.Id == c.VentaId, ct);
+                if (c.Tipo == 1) venta.NroFactura = $"{c.PuntoVenta:D5}-{c.Numero:D8}";
+                if (c.Tipo == 3 && c.EfectoComercial == "anular_venta")
+                {
+                    venta.CreditoAplicado = venta.Total;
+                    // No borrar pagos, no inventar reintegros, no devolver stock automáticamente.
+                    foreach (var compromiso in venta.Cobranzas) compromiso.Estado = "cancelado";
+                    venta.Estado = "pagado";
+                }
             }
             attempt.Resultado = "autorizado"; attempt.Detalle = authorization.Observaciones;
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
@@ -123,7 +129,7 @@ public class FiscalWorker(IServiceScopeFactory scopes, ILogger<FiscalWorker> log
                 using (var scope = scopes.CreateScope())
                 {
                     var db = scope.ServiceProvider.GetRequiredService<KimarDbContext>();
-                    ids = await db.ComprobantesFiscales.AsNoTracking().Where(c => c.VentaId != null &&
+                    ids = await db.ComprobantesFiscales.AsNoTracking().Where(c => (c.VentaId != null || c.Origen == "libre" && c.ConfirmadoEn != null) &&
                         (c.ProximoIntento <= DateTime.UtcNow || c.Estado == "autorizado" && c.RutaPdf == null && c.ProximoIntento == null))
                         .OrderBy(c => c.FechaCreacion).Select(c => c.Id).Take(100).ToListAsync(stoppingToken);
                 }

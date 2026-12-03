@@ -106,7 +106,7 @@ public class FiscalTests
         await using var f = await Fixture.Create();
         var fc = Fixture.Document(f.Venta.Id, f.Cliente.Id); fc.Estado = "autorizado"; fc.Numero = 1; fc.Cae = "12345678901234";
         f.Db.Add(fc); await f.Db.SaveChangesAsync();
-        f.Configuration["FACTURACION_EMISOR_ACTIVO"] = "sas";
+        f.Configuration["ARCA_ENVIRONMENT"] = "production";
         var nc = await f.Service.CrearNcAsync(fc.Id, new("Corregir descripción", "correccion_fiscal"), f.User, default);
         await f.Processor(new FakeArca()).ProcessAsync(nc.Id, default);
         Assert.AreEqual(0m, f.Venta.CreditoAplicado);
@@ -116,7 +116,7 @@ public class FiscalTests
         await f.Db.SaveChangesAsync();
         var preview = await f.Service.PreviewReemplazoAsync(fc.Id, default);
         var replacement = await f.Service.CorregirAsync(fc.Id, new(datos.Receptor, ["Nueva descripción"], null, FiscalRules.Hoy, preview.Huella, true), f.User, true, default);
-        Assert.AreEqual("dueno", replacement.EmisorId); Assert.AreEqual("homologation", replacement.Ambiente);
+        Assert.AreEqual("sas", replacement.EmisorId); Assert.AreEqual("homologation", replacement.Ambiente);
         Assert.AreEqual(f.Venta.Id, replacement.VentaId); Assert.AreEqual(1, await f.Db.Ventas.CountAsync());
     }
     [TestMethod]
@@ -173,8 +173,9 @@ internal sealed class FakeArca : IArcaClient
 {
     public bool LoseResponse, Offline, Reject;
     public int Emissions;
+    public long LastNumber;
     private ArcaAuthorization? issued;
-    public Task<long> UltimoAsync(ComprobanteFiscal c, CancellationToken ct) => Offline ? throw new ArcaTransientException("Fuera de servicio") : Task.FromResult(0L);
+    public Task<long> UltimoAsync(ComprobanteFiscal c, CancellationToken ct) => Offline ? throw new ArcaTransientException("Fuera de servicio") : Task.FromResult(LastNumber);
     public Task<ArcaAuthorization?> ConsultarAsync(ComprobanteFiscal c, CancellationToken ct) => Task.FromResult(issued);
     public Task<ArcaAuthorization> EmitirAsync(ComprobanteFiscal c, ComprobanteFiscal? origin, CancellationToken ct)
     {
@@ -209,12 +210,12 @@ internal sealed class Fixture : IAsyncDisposable
         f.directory = Path.Combine(Path.GetTempPath(), "kimar-fiscal-artifacts-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(f.directory);
         var cred = Path.Combine(f.directory, "fake-credentials"); await File.WriteAllTextAsync(cred, "test-double-only");
         f.Configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
-            ["ARCA_ENVIRONMENT"] = "homologation", ["FACTURACION_EMISOR_ACTIVO"] = "dueno",
+            ["ARCA_ENVIRONMENT"] = "homologation",
             ["Storage:UploadsPath"] = f.directory,
-            ["Facturacion:Emisores:dueno:Cuit"] = "30712345671", ["Facturacion:Emisores:dueno:RazonSocial"] = "Emisor de prueba",
-            ["Facturacion:Emisores:dueno:Domicilio"] = "Calle 1", ["Facturacion:Emisores:dueno:IngresosBrutos"] = "123",
-            ["Facturacion:Emisores:dueno:InicioActividades"] = "2020-01-01", ["Facturacion:Emisores:dueno:homologation:PuntoVenta"] = "1",
-            ["Facturacion:Emisores:dueno:homologation:CertificadoPath"] = cred, ["Facturacion:Emisores:dueno:homologation:ClavePrivadaPath"] = cred
+            ["Facturacion:Emisores:sas:Cuit"] = "30712345671", ["Facturacion:Emisores:sas:RazonSocial"] = "Emisor de prueba",
+            ["Facturacion:Emisores:sas:Domicilio"] = "Calle 1", ["Facturacion:Emisores:sas:IngresosBrutos"] = "123",
+            ["Facturacion:Emisores:sas:InicioActividades"] = "2020-01-01", ["Facturacion:Emisores:sas:homologation:PuntoVenta"] = "1",
+            ["Facturacion:Emisores:sas:homologation:CertificadoPath"] = cred, ["Facturacion:Emisores:sas:homologation:ClavePrivadaPath"] = cred
         }).Build();
         f.Config = new(f.Configuration);
         f.Cliente = new() { Nombre = "Cliente", Cuit = "20123456786" };
@@ -232,10 +233,10 @@ internal sealed class Fixture : IAsyncDisposable
         Db.Add(new PagoCliente { ClienteId = Cliente.Id, UsuarioId = User, OperacionId = Guid.NewGuid(), Fecha = FiscalRules.Hoy, Monto = monto, FormaPago = "efectivo",
             Imputaciones = [new() { Cobranza = compromiso, Monto = monto }] });
     }
-    public static ComprobanteFiscal Document(Guid venta, Guid cliente) => new() {
-        VentaId = venta, ClienteId = cliente, EmisorId = "dueno", Ambiente = "homologation", CuitEmisor = "30712345671", PuntoVenta = 1,
+    public static ComprobanteFiscal Document(Guid venta, Guid? cliente) => new() {
+        VentaId = venta, ClienteId = cliente, EmisorId = "sas", Ambiente = "homologation", CuitEmisor = "30712345671", PuntoVenta = 1,
         Fecha = FiscalRules.Hoy, Neto = 100, Iva = 21, Total = 121, Estado = "pendiente", ProximoIntento = DateTime.UtcNow.AddSeconds(-1),
-        DatosJson = FiscalRules.Serialize(new DatosFiscales(new("dueno", "30712345671", "Emisor de prueba", "Calle 1", "123", "2020-01-01", 1),
+        DatosJson = FiscalRules.Serialize(new DatosFiscales(new("sas", "30712345671", "Emisor de prueba", "Calle 1", "123", "2020-01-01", 1),
             new("Cliente", "20123456786", 1, "Calle 2"), [new("Langostinos", 1, "kg", 100, 100, 21)], null))
     };
     public async ValueTask DisposeAsync()

@@ -1,11 +1,30 @@
 using KimarApi.Models.DTOs;
+using KimarApi.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace KimarApi.Services.Facturacion;
 
-public class FiscalConfig(IConfiguration config)
+public class FiscalConfig(IConfiguration config, KimarDbContext? db = null)
 {
-    public string Ambiente => config["ARCA_ENVIRONMENT"] ?? "homologation";
-    public string EmisorActivo => config["FACTURACION_EMISOR_ACTIVO"] ?? "dueno";
+    public const string EmisorSas = "sas";
+    private SeleccionFiscal? seleccion;
+    public record SeleccionFiscal(string EmisorId, string Ambiente, Guid Version);
+    // Una selección coherente por request; cada request/worker scope vuelve a leer la base.
+    public SeleccionFiscal Seleccion
+    {
+        get
+        {
+            if (db is null) return new(EmisorSas, config["ARCA_ENVIRONMENT"] ?? "homologation", Guid.Empty);
+            if (seleccion is not null) return seleccion;
+            var stored = db.ConfiguracionFiscal.AsNoTracking().SingleOrDefault(c => c.Id == 1);
+            return seleccion = stored is null
+                ? new(EmisorSas, config["ARCA_ENVIRONMENT"] ?? "homologation", Guid.Empty)
+                : new(EmisorSas, stored.Ambiente, stored.Version);
+        }
+    }
+    public void ReloadSelection() => seleccion = null;
+    public string Ambiente => Seleccion.Ambiente;
+    public string EmisorActivo => Seleccion.EmisorId;
     public int RetryMinutes => Math.Clamp(config.GetValue("Facturacion:ReintentoMinutos", 15), 1, 1440);
     public string StorageRoot => Path.Combine(config["Storage:UploadsPath"] ?? "wwwroot/uploads", "fiscal");
     public static void ValidateEnvironment(string ambiente)
@@ -16,8 +35,8 @@ public class FiscalConfig(IConfiguration config)
     public EmisorFiscal Emisor(string id, string ambiente)
     {
         ValidateEnvironment(ambiente);
-        if (!System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-zA-Z0-9_-]{1,80}$"))
-            throw new FiscalException("Identificador de emisor inválido.");
+        if (id != EmisorSas)
+            throw new FiscalException("El único emisor habilitado es la SAS.");
         var p = config.GetSection($"Facturacion:Emisores:{id}");
         var e = new EmisorFiscal(id, FiscalRules.NormalizeCuit(p["Cuit"] ?? ""), p["RazonSocial"] ?? "",
             p["Domicilio"] ?? "", p["IngresosBrutos"] ?? "", p["InicioActividades"] ?? "",

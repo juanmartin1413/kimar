@@ -9,7 +9,18 @@ public class ComprobanteFiscal
     public Guid? VentaId { get; set; }
     public Venta? Venta { get; set; }
     public Guid UsuarioId { get; set; }
-    public Guid ClienteId { get; set; }
+    public Guid? ClienteId { get; set; }
+    [MaxLength(10)] public string Origen { get; set; } = "venta";
+    public Guid? OperacionLibreId { get; set; }
+    public Guid? RevisionOrigenId { get; set; }
+    [MaxLength(20)] public string? AccionRevision { get; set; }
+    public DateTime? ConfirmadoEn { get; set; }
+    [MaxLength(200)] public string? ReceptorRazonSocial { get; set; }
+    [MaxLength(11)] public string? ReceptorCuit { get; set; }
+    public int? ReceptorCondicionIva { get; set; }
+    [MaxLength(300)] public string? ReceptorDomicilio { get; set; }
+    [MaxLength(3)] public string Moneda { get; set; } = "PES";
+    public ICollection<RenglonFiscalLibre> RenglonesLibres { get; set; } = [];
     [MaxLength(80)] public string EmisorId { get; set; } = "";
     [MaxLength(20)] public string Ambiente { get; set; } = "";
     [MaxLength(11)] public string CuitEmisor { get; set; } = "";
@@ -40,6 +51,23 @@ public class ComprobanteFiscal
     [MaxLength(64)] public string? HashPdf { get; set; }
     public string? ErrorPdf { get; set; }
     public ICollection<IntentoFiscal> Historial { get; set; } = [];
+}
+
+public class RenglonFiscalLibre
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ComprobanteFiscalId { get; set; }
+    public ComprobanteFiscal ComprobanteFiscal { get; set; } = null!;
+    public int Orden { get; set; }
+    public Guid? ProductoId { get; set; }
+    [MaxLength(300)] public string Descripcion { get; set; } = "";
+    [MaxLength(20)] public string Unidad { get; set; } = "";
+    public decimal Cantidad { get; set; }
+    public decimal Precio { get; set; }
+    public decimal Alicuota { get; set; } = 21m;
+    public decimal Neto { get; set; }
+    public decimal Iva { get; set; }
+    public decimal Total { get; set; }
 }
 
 public class IntentoFiscal

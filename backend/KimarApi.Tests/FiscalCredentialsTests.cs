@@ -11,7 +11,7 @@ namespace KimarApi.Tests;
 [TestClass]
 public class FiscalCredentialsTests
 {
-    private const string Prefix = "Facturacion:Emisores:dueno:";
+    private const string Prefix = "Facturacion:Emisores:sas:";
     private static Dictionary<string, string?> Settings() => new()
     {
         [Prefix + "Cuit"] = "20358549684", [Prefix + "RazonSocial"] = "Prueba",
@@ -27,7 +27,7 @@ public class FiscalCredentialsTests
     {
         var settings = Settings();
         settings[Prefix + "homologation:CertificadoPem"] = "test";
-        Assert.ThrowsException<FiscalException>(() => Config(settings).Credentials("dueno", "homologation", "20358549684", 1));
+        Assert.ThrowsException<FiscalException>(() => Config(settings).Credentials("sas", "homologation", "20358549684", 1));
     }
 
     [TestMethod]
@@ -37,8 +37,8 @@ public class FiscalCredentialsTests
         settings[Prefix + "homologation:CertificadoPem"] = "cert";
         settings[Prefix + "homologation:ClavePrivadaPem"] = "key";
         var config = Config(settings);
-        Assert.ThrowsException<FiscalException>(() => config.Credentials("dueno", "production", "20358549684", 1));
-        Assert.ThrowsException<FiscalException>(() => config.Credentials("dueno", "homologation", "20123456786", 1));
+        Assert.ThrowsException<FiscalException>(() => config.Credentials("sas", "production", "20358549684", 1));
+        Assert.ThrowsException<FiscalException>(() => config.Credentials("sas", "homologation", "20123456786", 1));
     }
 
     [TestMethod]
@@ -52,7 +52,7 @@ public class FiscalCredentialsTests
             var settings = Settings();
             settings[Prefix + "homologation:CertificadoPath"] = cert;
             settings[Prefix + "homologation:ClavePrivadaPath"] = key;
-            Assert.AreEqual(("certificate-content", "key-content"), Config(settings).Credentials("dueno", "homologation", "20358549684", 1));
+            Assert.AreEqual(("certificate-content", "key-content"), Config(settings).Credentials("sas", "homologation", "20358549684", 1));
         }
         finally { File.Delete(cert); File.Delete(key); }
     }
@@ -68,7 +68,7 @@ public class FiscalCredentialsTests
         settings[Prefix + "homologation:ClavePrivadaPem"] = rsa.ExportPkcs8PrivateKeyPem();
         var handler = new LoginProbe();
         using var http = new HttpClient(handler);
-        var c = new ComprobanteFiscal { EmisorId = "dueno", Ambiente = "homologation", CuitEmisor = "20358549684", PuntoVenta = 1, Tipo = 1 };
+        var c = new ComprobanteFiscal { EmisorId = "sas", Ambiente = "homologation", CuitEmisor = "20358549684", PuntoVenta = 1, Tipo = 1 };
         // A deliberate HTTP 503 stops this offline test after successful CMS signing.
         await Assert.ThrowsExceptionAsync<ArcaTransientException>(() => new ArcaClient(http, Config(settings)).UltimoAsync(c, default));
         Assert.AreEqual(1, handler.Calls);

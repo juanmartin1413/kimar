@@ -13,4 +13,10 @@ public record ComprobanteFiscalDto(Guid Id, Guid? VentaId, string EmisorId, stri
     int PuntoVenta, long? Numero, string? NumeroCompleto, DateOnly Fecha, decimal Neto, decimal Iva, decimal Total,
     string Estado, string? Cae, DateOnly? VencimientoCae, DatosFiscales Datos, Guid? ComprobanteOrigenId,
     Guid? ReemplazaId, string? Motivo, string? EfectoComercial, string? UltimoError, string? ObservacionesArca,
-    int Intentos, DateTime? ProximoIntento, DateTime? UltimoIntento, DateTime FechaCreacion, bool PdfDisponible, string? ErrorPdf);
+    int Intentos, DateTime? ProximoIntento, DateTime? UltimoIntento, DateTime FechaCreacion, bool PdfDisponible, string? ErrorPdf,
+    string Origen = "venta", Guid? ClienteId = null);
+
+public record ItemLibreRequest(Guid? ProductoId, string Descripcion, string Unidad, decimal Cantidad, decimal PrecioUnitario);
+public record PreviewLibreRequest(Guid? ClienteId, ReceptorFiscal Receptor, DateOnly Fecha,
+    IList<ItemLibreRequest> Items, string? Observaciones = null, Guid? ComprobanteId = null, string? Accion = null);
+public record ConfirmarLibreRequest(Guid RevisionId, Guid OperacionId);

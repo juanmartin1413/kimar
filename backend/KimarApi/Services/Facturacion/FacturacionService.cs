@@ -5,13 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KimarApi.Services.Facturacion;
 
-public class FacturacionService(KimarDbContext db, FiscalConfig config)
+public partial class FacturacionService(KimarDbContext db, FiscalConfig config)
 {
     public static ComprobanteFiscalDto Map(ComprobanteFiscal c) => new(c.Id, c.VentaId, c.EmisorId, c.Ambiente,
         c.Tipo, c.PuntoVenta, c.Numero, c.Cae is null ? null : $"{c.PuntoVenta:D5}-{c.Numero:D8}", c.Fecha, c.Neto, c.Iva,
         c.Total, c.Estado, c.Cae, c.VencimientoCae, FiscalRules.Deserialize<DatosFiscales>(c.DatosJson),
         c.ComprobanteOrigenId, c.ReemplazaId, c.Motivo, c.EfectoComercial, c.UltimoError, c.ObservacionesArca,
-        c.Intentos, c.ProximoIntento, c.UltimoIntento, c.FechaCreacion, c.RutaPdf is not null, c.ErrorPdf);
+        c.Intentos, c.ProximoIntento, c.UltimoIntento, c.FechaCreacion, c.RutaPdf is not null, c.ErrorPdf, c.Origen, c.ClienteId);
 
     public async Task<ComprobanteFiscal> PreviewAsync(PreviewFacturaRequest req, Guid user)
     {
@@ -42,7 +42,7 @@ public class FacturacionService(KimarDbContext db, FiscalConfig config)
     public async Task<ComprobanteFiscal> ConfirmarBorradorAsync(CreateVentaRequest req, Guid user)
     {
         var c = await db.ComprobantesFiscales.FindAsync(req.BorradorFiscalId);
-        if (c is null || c.UsuarioId != user || c.Estado != "borrador" || c.VentaId is not null ||
+        if (c is null || c.Origen != "venta" || c.UsuarioId != user || c.Estado != "borrador" || c.VentaId is not null ||
             c.Fecha != FiscalRules.Hoy || c.FechaCreacion < DateTime.UtcNow.AddHours(-24) ||
             c.HuellaVenta != FiscalRules.Fingerprint(req.ClienteId, req.Items))
             throw new FiscalException("La vista previa falta, venció o cambió la venta. Revisá nuevamente la factura.");
@@ -58,13 +58,15 @@ public class FacturacionService(KimarDbContext db, FiscalConfig config)
         await using var gate = new FiscalLock(db, FiscalRules.LockKey("nc:" + id));
         if (!await gate.TryAcquireAsync(ct)) throw new FiscalException("Otra operación está procesando esta factura. Volvé a consultar.");
         var original = await db.ComprobantesFiscales.Include(c => c.Venta).FirstOrDefaultAsync(c => c.Id == id, ct);
-        if (original is null || original.Tipo != 1 || original.Estado != "autorizado" || original.VentaId is null)
+        if (original is null || original.Tipo != 1 || original.Estado != "autorizado" || (original.VentaId is null && original.Origen != "libre"))
             throw new FiscalException("Elegí una factura autorizada emitida desde este módulo.");
         var existing = await db.ComprobantesFiscales.FirstOrDefaultAsync(c => c.ComprobanteOrigenId == id, ct);
         if (existing is not null) return existing; // una sola NC total, incluidos los reenvíos concurrentes
-        if (string.IsNullOrWhiteSpace(req.Motivo) || req.Motivo.Length > 500 || req.EfectoComercial is not ("anular_venta" or "correccion_fiscal"))
+        if (string.IsNullOrWhiteSpace(req.Motivo) || req.Motivo.Length > 500 ||
+            !(req.EfectoComercial == "correccion_fiscal" || req.EfectoComercial == (original.Origen == "libre" ? "anular_factura" : "anular_venta")))
             throw new FiscalException("Indicá motivo y si se anula la venta o solamente se corrige la factura.");
         var c = new ComprobanteFiscal {
+            Origen = original.Origen, ConfirmadoEn = DateTime.UtcNow,
             VentaId = original.VentaId, ClienteId = original.ClienteId, UsuarioId = user, EmisorId = original.EmisorId,
             Ambiente = original.Ambiente, CuitEmisor = original.CuitEmisor, PuntoVenta = original.PuntoVenta, Tipo = 3,
             Fecha = FiscalRules.Hoy, Neto = original.Neto, Iva = original.Iva, Total = original.Total, DatosJson = original.DatosJson,
@@ -72,6 +74,7 @@ public class FacturacionService(KimarDbContext db, FiscalConfig config)
             Estado = "pendiente", ProximoIntento = DateTime.UtcNow
         };
         db.ComprobantesFiscales.Add(c);
+        if (c.Origen == "libre") SetLibreData(c, FiscalRules.Deserialize<DatosFiscales>(c.DatosJson));
         await db.SaveChangesAsync(ct);
         return c;
     }
@@ -113,6 +116,7 @@ public class FacturacionService(KimarDbContext db, FiscalConfig config)
     public async Task<ComprobanteFiscal> CorregirAsync(Guid id, CorregirFiscalRequest req, Guid user, bool reemplazo, CancellationToken ct)
     {
         var c = await db.ComprobantesFiscales.FindAsync([id], ct) ?? throw new FiscalException("Comprobante inexistente.");
+        if (c.Origen == "libre") throw new FiscalException("Usá la revisión de factura libre para corregir o reemplazar este comprobante.");
         await using var gate = new FiscalLock(db, FiscalRules.LockKey($"{c.Ambiente}:{c.CuitEmisor}:{c.PuntoVenta}:{c.Tipo}"));
         if (!await gate.TryAcquireAsync(ct)) throw new FiscalException("Emisión en curso. Volvé a consultar.");
         await db.Entry(c).ReloadAsync(ct);
