@@ -2,8 +2,9 @@ import { Cliente, ItemVenta } from './types'
 
 export interface ReceptorFiscal { razonSocial: string; cuit: string; condicionIva: number; domicilio: string }
 export interface EmisorFiscal { id: string; cuit: string; razonSocial: string; domicilio: string; ingresosBrutos: string; inicioActividades: string; puntoVenta: number }
-export interface ItemFiscal { descripcion: string; cantidad: number; unidad: string; precio: number; neto: number; iva: number }
+export interface ItemFiscal { descripcion: string; cantidad: number; unidad: string; precio: number; neto: number; iva: number; productoId?: string | null }
 export interface ComprobanteFiscal {
+  origen: 'venta' | 'libre'; clienteId?: string | null
   id: string; ventaId?: string; emisorId: string; ambiente: string; tipo: number; puntoVenta: number; numero?: number
   numeroCompleto?: string; fecha: string; neto: number; iva: number; total: number; estado: string
   cae?: string; vencimientoCae?: string; datos: { emisor: EmisorFiscal; receptor: ReceptorFiscal; items: ItemFiscal[]; observaciones?: string }

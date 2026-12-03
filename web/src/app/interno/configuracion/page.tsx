@@ -4,6 +4,7 @@ import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { Shield, User } from 'lucide-react'
 import { rolColors, rolLabels } from '@/lib/roles'
+import { ConfiguracionFacturacion } from '@/components/interno/ConfiguracionFacturacion'
 
 export default function ConfiguracionPage() {
   const { data } = useData()
@@ -22,8 +23,10 @@ export default function ConfiguracionPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-[oklch(0.2_0.06_240)]">Configuración</h1>
-        <p className="text-sm text-[oklch(0.5_0.04_240)]">Usuarios del sistema</p>
+        <p className="text-sm text-[oklch(0.5_0.04_240)]">Facturación y usuarios del sistema</p>
       </div>
+
+      <ConfiguracionFacturacion />
 
       <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-[oklch(0.93_0.01_240)]">

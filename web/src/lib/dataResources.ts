@@ -25,7 +25,7 @@ export function resourcesForRoute(path: string, rol?: Rol): Resource[] {
     gastos: ['gastosFijos', 'instanciasGasto'], vendedores: ['vendedores', 'usuarios'], configuracion: ['usuarios'],
     dashboard: ['ventas', 'clientes', 'productos', 'cobranzas', 'stockPorProducto', 'compromisosProveedor', 'instanciasGasto', 'vendedores'],
     reportes: ['ventas', 'clientes', 'productos', 'cobranzas', 'compras', 'instanciasGasto', 'vendedores'],
-    facturacion: ['clientes'], trazabilidad: ['clientes'],
+    facturacion: path.startsWith('/interno/facturacion/nueva') ? ['clientes', 'productos'] : ['clientes'], trazabilidad: ['clientes'],
   }
   return (dependencies[section] || []).filter(key => rol && resourceRoles[key]?.includes(rol))
 }
