@@ -40,7 +40,11 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
             }
             if (authorization is null)
             {
-                try { FiscalRules.ValidateDate(c.Fecha); }
+                try {
+                    var datos = FiscalRules.Deserialize<KimarApi.Models.DTOs.DatosFiscales>(c.DatosJson);
+                    FiscalRules.ValidateDate(c.Fecha, datos.Emision?.Concepto ?? 1);
+                    FiscalRules.ValidateEmision(datos.Emision, c.Fecha, c.Tipo);
+                }
                 catch (FiscalException) { c.Numero = null; throw; } // consulta previa descartó autorización
                 if (c.Numero is null)
                 {

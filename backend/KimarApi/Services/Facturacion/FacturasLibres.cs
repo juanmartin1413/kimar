@@ -71,7 +71,7 @@ public partial class FacturacionService
     public async Task<ComprobanteFiscal> PreviewLibreAsync(PreviewLibreRequest req, Guid user, CancellationToken ct)
     {
         FiscalRules.ValidateReceptor(req.Receptor);
-        FiscalRules.ValidateDate(req.Fecha);
+        FiscalRules.ValidateDate(req.Fecha, req.Emision?.Concepto ?? 1);
         if (req.Observaciones?.Length > 500) throw new FiscalException("Las observaciones admiten hasta 500 caracteres.");
         var items = CalculateLibreItems(req.Items);
         ComprobanteFiscal? original = null;
@@ -83,6 +83,12 @@ public partial class FacturacionService
         }
         else if (req.Accion is not null) throw new FiscalException("Falta el comprobante de origen.");
         var originalData = original is null ? null : FiscalRules.Deserialize<DatosFiscales>(original.DatosJson);
+        FiscalRules.ValidateEmision(req.Emision, req.Fecha, original?.Tipo ?? 1);
+        static DatosEmision NcComparable(DatosEmision? e) => (e ?? new DatosEmision()) with {
+            VencimientoPago = null, Actividades = e?.Actividades ?? [] };
+        if (original?.Tipo == 3 && FiscalRules.Serialize(NcComparable(req.Emision)) !=
+            FiscalRules.Serialize(NcComparable(originalData!.Emision)))
+            throw new FiscalException("La NC conserva el concepto, período y actividades originales.");
         if (req.ClienteId.HasValue && req.ClienteId != original?.ClienteId &&
             !await db.Clientes.AnyAsync(c => c.Id == req.ClienteId && c.Activo, ct)) throw new FiscalException("Cliente inválido o inactivo.");
         var ids = items.Where(i => i.ProductoId.HasValue).Select(i => i.ProductoId!.Value).Distinct().ToList();
@@ -103,7 +109,7 @@ public partial class FacturacionService
             RevisionOrigenId = original?.Id, AccionRevision = req.Accion,
             HuellaVenta = original is null ? "" : LibreVersion(original)
         };
-        SetLibreData(c, new(emisor, receptor, items, req.Observaciones?.Trim()));
+        SetLibreData(c, new(emisor, receptor, items, req.Observaciones?.Trim(), req.Emision));
         db.ComprobantesFiscales.Add(c);
         await db.SaveChangesAsync(ct);
         return c;
@@ -130,8 +136,9 @@ public partial class FacturacionService
         await db.Entry(revision).ReloadAsync(ct);
         if (revision.Origen != "libre" || revision.UsuarioId != user || revision.Estado != "borrador" || revision.FechaCreacion < DateTime.UtcNow.AddHours(-24))
             throw new FiscalException("La revisión venció o ya fue utilizada. Revisá nuevamente.");
-        FiscalRules.ValidateDate(revision.Fecha);
         var data = FiscalRules.Deserialize<DatosFiscales>(revision.DatosJson);
+        FiscalRules.ValidateDate(revision.Fecha, data.Emision?.Concepto ?? 1);
+        FiscalRules.ValidateEmision(data.Emision, revision.Fecha, revision.Tipo);
         if (data.Emisor != config.Emisor(revision.EmisorId, revision.Ambiente) ||
             (revision.RevisionOrigenId is null && (revision.EmisorId != config.EmisorActivo || revision.Ambiente != config.Ambiente)))
             throw new FiscalException("Cambió la configuración fiscal. Revisá nuevamente.");

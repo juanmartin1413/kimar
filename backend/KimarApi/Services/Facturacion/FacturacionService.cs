@@ -73,8 +73,15 @@ public partial class FacturacionService(KimarDbContext db, FiscalConfig config)
             ComprobanteOrigenId = original.Id, EfectoComercial = req.EfectoComercial, Motivo = req.Motivo.Trim(),
             Estado = "pendiente", ProximoIntento = DateTime.UtcNow
         };
+        var ncData = FiscalRules.Deserialize<DatosFiscales>(c.DatosJson);
+        if (ncData.Emision?.Concepto is 2 or 3)
+        {
+            ncData = ncData with { Emision = ncData.Emision with { VencimientoPago = req.VencimientoPago } };
+            FiscalRules.ValidateEmision(ncData.Emision, c.Fecha, c.Tipo);
+            c.DatosJson = FiscalRules.Serialize(ncData);
+        }
         db.ComprobantesFiscales.Add(c);
-        if (c.Origen == "libre") SetLibreData(c, FiscalRules.Deserialize<DatosFiscales>(c.DatosJson));
+        if (c.Origen == "libre") SetLibreData(c, ncData);
         await db.SaveChangesAsync(ct);
         return c;
     }

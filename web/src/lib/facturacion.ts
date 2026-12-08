@@ -3,11 +3,16 @@ import { Cliente, ItemVenta } from './types'
 export interface ReceptorFiscal { razonSocial: string; cuit: string; condicionIva: number; domicilio: string }
 export interface EmisorFiscal { id: string; cuit: string; razonSocial: string; domicilio: string; ingresosBrutos: string; inicioActividades: string; puntoVenta: number }
 export interface ItemFiscal { descripcion: string; cantidad: number; unidad: string; precio: number; neto: number; iva: number; productoId?: string | null }
+export interface ActividadFiscal { id: number; descripcion: string; orden: number }
+export interface DatosEmision { concepto: number; servicioDesde?: string | null; servicioHasta?: string | null; vencimientoPago?: string | null; actividades?: ActividadFiscal[] | null }
+export const conceptoLabels: Record<number, string> = { 1: 'Productos', 2: 'Servicios', 3: 'Productos y servicios' }
+export const unidadesFactura: Record<string, string> = { kg: 'Kg', unidad: 'Unidades', otras: 'Otras unidades' }
+export function fechaFiscal(fecha?: string | null) { return fecha ? fecha.slice(0, 10).split('-').reverse().join('/') : '—' }
 export interface ComprobanteFiscal {
   origen: 'venta' | 'libre'; clienteId?: string | null
   id: string; ventaId?: string; emisorId: string; ambiente: string; tipo: number; puntoVenta: number; numero?: number
   numeroCompleto?: string; fecha: string; neto: number; iva: number; total: number; estado: string
-  cae?: string; vencimientoCae?: string; datos: { emisor: EmisorFiscal; receptor: ReceptorFiscal; items: ItemFiscal[]; observaciones?: string }
+  cae?: string; vencimientoCae?: string; datos: { emisor: EmisorFiscal; receptor: ReceptorFiscal; items: ItemFiscal[]; observaciones?: string; emision?: DatosEmision | null }
   comprobanteOrigenId?: string; reemplazaId?: string; motivo?: string; efectoComercial?: string; ultimoError?: string
   observacionesArca?: string; intentos: number; proximoIntento?: string; ultimoIntento?: string; fechaCreacion: string; pdfDisponible: boolean; errorPdf?: string
 }

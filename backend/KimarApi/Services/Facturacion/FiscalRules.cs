@@ -47,10 +47,25 @@ public static class FiscalRules
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Serialize(new { clienteId, items }))));
     public static long LockKey(string value) => BitConverter.ToInt64(SHA256.HashData(Encoding.UTF8.GetBytes(value)), 0);
     public static string Number(decimal n) => n.ToString("0.00", CultureInfo.InvariantCulture);
-    public static void ValidateDate(DateOnly fecha)
+    public static void ValidateEmision(DatosEmision? emision, DateOnly fecha, int tipo = 1)
+    {
+        var e = emision ?? new DatosEmision();
+        if (e.Concepto is < 1 or > 3) throw new FiscalException("Seleccioná un concepto válido.");
+        if (e.Concepto == 1 && (e.ServicioDesde.HasValue || e.ServicioHasta.HasValue || e.VencimientoPago.HasValue))
+            throw new FiscalException("Productos no admite fechas de servicios.");
+        if (e.Concepto != 1 && (!e.ServicioDesde.HasValue || !e.ServicioHasta.HasValue || !e.VencimientoPago.HasValue ||
+            e.ServicioDesde > e.ServicioHasta || e.VencimientoPago < fecha))
+            throw new FiscalException("Completá el período de servicios (desde no posterior a hasta) y el vencimiento de pago, igual o posterior a la fecha del comprobante.");
+        var actividades = e.Actividades ?? [];
+        if (actividades.Count > 100 || actividades.Any(a => a.Id <= 0 || string.IsNullOrWhiteSpace(a.Descripcion) || a.Descripcion.Length > 500) ||
+            actividades.Select(a => a.Id).Distinct().Count() != actividades.Count)
+            throw new FiscalException("Seleccioná actividades válidas, sin repetir.");
+    }
+    public static void ValidateDate(DateOnly fecha, int concepto = 1)
     {
         // Venta de bienes: no renovar automáticamente una fecha confirmada que perdió vigencia.
-        if (Math.Abs(fecha.DayNumber - Hoy.DayNumber) > 5 || fecha.Month != Hoy.Month || fecha.Year != Hoy.Year)
+        if (Math.Abs(fecha.DayNumber - Hoy.DayNumber) > (concepto == 1 ? 5 : 10) ||
+            (concepto == 1 && (fecha.Month != Hoy.Month || fecha.Year != Hoy.Year)))
             throw new FiscalException("La fecha del comprobante requiere revisión. Corregí y confirmá la fecha antes de reintentar.");
     }
 }

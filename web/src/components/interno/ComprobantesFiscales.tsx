@@ -38,6 +38,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
   const [selected, setSelected] = useState<{ c: ComprobanteFiscal; action: 'nc' | 'corregir' | 'reemplazar' } | null>(null)
   const [detalle, setDetalle] = useState<ComprobanteFiscal | null>(null)
   const [motivo, setMotivo] = useState('')
+  const [vencimientoNc, setVencimientoNc] = useState(today())
   const [efecto, setEfecto] = useState('')
   const [receptor, setReceptor] = useState<ReceptorFiscal>({ razonSocial: '', cuit: '', condicionIva: 0, domicilio: '' })
   const [descripciones, setDescripciones] = useState<string[]>([])
@@ -83,6 +84,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
       finally { setBusy(false) }
     }
     setSelected({ c, action }); setMotivo(''); setEfecto(''); setReceptor(c.datos.receptor)
+    setVencimientoNc((c.datos.emision?.vencimientoPago || '') > today() ? c.datos.emision!.vencimientoPago! : today())
     setDescripciones(c.datos.items.map(i => i.descripcion)); setObservaciones(c.datos.observaciones || ''); setFecha(today()); setError('')
   }
   async function run(fn: () => Promise<unknown>, message: string) {
@@ -174,7 +176,8 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
               {selected.c.origen === 'libre' ? <><option value="anular_factura">Anular factura</option><option value="correccion_fiscal">Corregir y refacturar</option></> : <><option value="anular_venta">Anular la venta: descontar deuda / generar saldo a favor</option><option value="correccion_fiscal">Corregir factura: conservar venta y deuda, para refacturar</option></>}
             </select></label>
             <p className="text-sm">Se emitirá una NC por el total. No devuelve mercadería al stock ni reintegra dinero automáticamente.</p>
-            <button className={creditButton} disabled={busy || !motivo.trim() || !efecto} onClick={() => run(() => api.post(`/api/facturacion/${selected.c.id}/nota-credito`, { motivo, efectoComercial: efecto }), 'Nota de crédito solicitada. Su efecto se aplica al autorizarse.')}>{busy ? 'Procesando…' : 'Confirmar y emitir NC total'}</button>
+            {(selected.c.datos.emision?.concepto ?? 1) !== 1 && <label className="block text-sm">Vencimiento de pago de la NC<input type="date" min={today()} className="mt-1 w-full rounded-lg border p-2" value={vencimientoNc} onChange={e => setVencimientoNc(e.target.value)} /><span className="text-xs text-slate-500">La NC conserva el período de servicios. Revisá este vencimiento, que no puede ser anterior a la fecha de emisión de hoy.</span></label>}
+            <button className={creditButton} disabled={busy || !motivo.trim() || !efecto || ((selected.c.datos.emision?.concepto ?? 1) !== 1 && (!vencimientoNc || vencimientoNc < today()))} onClick={() => run(() => api.post(`/api/facturacion/${selected.c.id}/nota-credito`, { motivo, efectoComercial: efecto, vencimientoPago: (selected.c.datos.emision?.concepto ?? 1) !== 1 ? vencimientoNc : null }), 'Nota de crédito solicitada. Su efecto se aplica al autorizarse.')}>{busy ? 'Procesando…' : 'Confirmar y emitir NC total'}</button>
           </div>}
           {['corregir', 'reemplazar'].includes(selected.action) && !(selected.action === 'reemplazar' && sinCambios && !confirmarSinCambios) && <div className="space-y-3">
             <ReceptorFields value={receptor} onChange={setReceptor} disabled={busy || selected.c.tipo === 3} />

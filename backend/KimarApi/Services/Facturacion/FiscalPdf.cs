@@ -156,7 +156,7 @@ public class FiscalPdf(FiscalConfig config)
         foreach (var item in d.Items)
         {
             var lines = Wrap(item.Descripcion, 200);
-            var units = Wrap(item.Unidad, 27, 8);
+            var units = Wrap(item.Unidad switch { "otras" => "Otras unidades", "unidad" => "Unidades", "kg" => "Kg", _ => item.Unidad }, 27, 8);
             var count = Math.Max(lines.Count, units.Count);
             var fullHeight = Math.Max(32, count * 12 + 16);
             // Keep normal rows together; split only descriptions taller than a whole table page.
@@ -197,6 +197,11 @@ public class FiscalPdf(FiscalConfig config)
         }
         if (origen is not null) Note("Factura asociada: ", $"A {origen.PuntoVenta:D5}-{origen.Numero:D8} del {origen.Fecha:dd/MM/yyyy}");
         Note("Motivo: ", c.Motivo);
+        var emision = d.Emision;
+        Note("Concepto: ", (emision?.Concepto ?? 1) switch { 2 => "Servicios", 3 => "Productos y servicios", _ => "Productos" });
+        if (emision?.Concepto is 2 or 3)
+            Note("Período de servicios: ", $"{emision.ServicioDesde:dd/MM/yyyy} al {emision.ServicioHasta:dd/MM/yyyy}. Vencimiento de pago: {emision.VencimientoPago:dd/MM/yyyy}");
+        foreach (var actividad in emision?.Actividades ?? []) Note("Actividad: ", $"{actividad.Id} - {actividad.Descripcion}");
         Note("Observaciones: ", d.Observaciones);
         // Fixed closing section keeps amounts and authorization together on the last page.
         if (y < 290) NewPage(false);

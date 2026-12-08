@@ -14,6 +14,8 @@ namespace KimarApi.Services.Facturacion;
 public record ArcaAuthorization(string Cae, DateOnly Vencimiento, string? Observaciones);
 public interface IArcaClient
 {
+    Task<List<ActividadFiscal>> ActividadesAsync(ComprobanteFiscal c, CancellationToken ct) =>
+        throw new NotSupportedException("Consulta de actividades no disponible.");
     Task<long> UltimoAsync(ComprobanteFiscal c, CancellationToken ct);
     Task<ArcaAuthorization?> ConsultarAsync(ComprobanteFiscal c, CancellationToken ct);
     Task<ArcaAuthorization> EmitirAsync(ComprobanteFiscal c, ComprobanteFiscal? origen, CancellationToken ct);
@@ -110,6 +112,27 @@ public class ArcaClient(HttpClient http, FiscalConfig config) : IArcaClient
         if (long.TryParse(Value(res, "CbteNro"), out var last) && !res.Descendants().Any(x => x.Name.LocalName == "Err")) return last;
         throw new ArcaTransientException("No se pudo consultar la numeración: " + Messages(res));
     }
+    public async Task<List<ActividadFiscal>> ActividadesAsync(ComprobanteFiscal c, CancellationToken ct)
+    {
+        var res = await CallAsync(c, "FEParamGetActividades", [], ct);
+        return ParseActividades(res);
+    }
+    public static List<ActividadFiscal> ParseActividades(XDocument res)
+    {
+        if (res.Descendants().Any(x => x.Name.LocalName == "Err"))
+            throw new FiscalException("No se pudieron consultar las actividades: " + Messages(res));
+        if (!res.Descendants().Any(x => x.Name.LocalName == "FEParamGetActividadesResult"))
+            throw new ArcaTransientException("ARCA devolvió una respuesta de actividades incompleta.");
+        var actividades = new List<ActividadFiscal>();
+        foreach (var x in res.Descendants().Where(x => x.Name.LocalName == "ActividadesTipo"))
+        {
+            if (!long.TryParse(Value(x, "Id"), out var id) || id <= 0 ||
+                !short.TryParse(Value(x, "Orden"), out var orden) || string.IsNullOrWhiteSpace(Value(x, "Desc")))
+                throw new ArcaTransientException("ARCA devolvió una actividad incompleta.");
+            actividades.Add(new(id, Value(x, "Desc")!, orden));
+        }
+        return actividades.DistinctBy(x => x.Id).OrderBy(x => x.Orden).ThenBy(x => x.Id).ToList();
+    }
     public async Task<ArcaAuthorization?> ConsultarAsync(ComprobanteFiscal c, CancellationToken ct)
     {
         var res = await CallAsync(c, "FECompConsultar", [E("FeCompConsReq", new[] { E("CbteTipo", c.Tipo), E("CbteNro", c.Numero), E("PtoVta", c.PuntoVenta) })], ct);
@@ -121,7 +144,16 @@ public class ArcaClient(HttpClient http, FiscalConfig config) : IArcaClient
             throw new ArcaTransientException("No se pudo verificar la emisión: " + Messages(res));
         }
         var datos = FiscalRules.Deserialize<DatosFiscales>(c.DatosJson);
+        var emision = datos.Emision ?? new DatosEmision();
+        var returnedActivities = result.Descendants().Where(x => x.Name.LocalName == "Actividad")
+            .Select(x => Value(x, "Id")).OrderBy(x => x).ToArray();
+        var expectedActivities = (emision.Actividades ?? []).Select(x => x.Id.ToString(CultureInfo.InvariantCulture)).OrderBy(x => x).ToArray();
         if (Value(result, "Resultado") != "A" || Value(result, "DocNro") != datos.Receptor.Cuit ||
+            !returnedActivities.SequenceEqual(expectedActivities) ||
+            Value(result, "Concepto") != emision.Concepto.ToString(CultureInfo.InvariantCulture) ||
+            (emision.Concepto != 1 && (Value(result, "FchServDesde") != emision.ServicioDesde?.ToString("yyyyMMdd") ||
+                Value(result, "FchServHasta") != emision.ServicioHasta?.ToString("yyyyMMdd") ||
+                Value(result, "FchVtoPago") != emision.VencimientoPago?.ToString("yyyyMMdd"))) ||
             Value(result, "DocTipo") != "80" || Value(result, "CbteFch") != c.Fecha.ToString("yyyyMMdd") ||
             Value(result, "MonId") != "PES" || Value(result, "EmisionTipo") != "CAE" ||
             !decimal.TryParse(Value(result, "ImpTotal"), NumberStyles.Number, CultureInfo.InvariantCulture, out var total) || total != c.Total ||
@@ -133,14 +165,19 @@ public class ArcaClient(HttpClient http, FiscalConfig config) : IArcaClient
     public static XElement BuildDetail(ComprobanteFiscal c, ComprobanteFiscal? origen)
     {
         var d = FiscalRules.Deserialize<DatosFiscales>(c.DatosJson);
+        var e = d.Emision ?? new DatosEmision();
         return E("FECAEDetRequest", new object?[] {
-            E("Concepto", 1), E("DocTipo", 80), E("DocNro", d.Receptor.Cuit), E("CbteDesde", c.Numero), E("CbteHasta", c.Numero),
+            E("Concepto", e.Concepto), E("DocTipo", 80), E("DocNro", d.Receptor.Cuit), E("CbteDesde", c.Numero), E("CbteHasta", c.Numero),
             E("CbteFch", c.Fecha.ToString("yyyyMMdd")), E("ImpTotal", FiscalRules.Number(c.Total)), E("ImpTotConc", "0.00"),
             E("ImpNeto", FiscalRules.Number(c.Neto)), E("ImpOpEx", "0.00"), E("ImpTrib", "0.00"), E("ImpIVA", FiscalRules.Number(c.Iva)),
+            e.Concepto == 1 ? null : E("FchServDesde", e.ServicioDesde?.ToString("yyyyMMdd")),
+            e.Concepto == 1 ? null : E("FchServHasta", e.ServicioHasta?.ToString("yyyyMMdd")),
+            e.Concepto == 1 ? null : E("FchVtoPago", e.VencimientoPago?.ToString("yyyyMMdd")),
             E("MonId", "PES"), E("MonCotiz", "1"), E("CondicionIVAReceptorId", d.Receptor.CondicionIva),
             origen is null ? null : E("CbtesAsoc", E("CbteAsoc", new[] { E("Tipo", origen.Tipo), E("PtoVta", origen.PuntoVenta),
                 E("Nro", origen.Numero), E("Cuit", origen.CuitEmisor), E("CbteFch", origen.Fecha.ToString("yyyyMMdd")) })),
-            E("Iva", E("AlicIva", new[] { E("Id", 5), E("BaseImp", FiscalRules.Number(c.Neto)), E("Importe", FiscalRules.Number(c.Iva)) }))
+            E("Iva", E("AlicIva", new[] { E("Id", 5), E("BaseImp", FiscalRules.Number(c.Neto)), E("Importe", FiscalRules.Number(c.Iva)) })),
+            e.Actividades is { Count: > 0 } ? E("Actividades", e.Actividades.Select(a => E("Actividad", E("Id", a.Id)))) : null
         });
     }
     public async Task<ArcaAuthorization> EmitirAsync(ComprobanteFiscal c, ComprobanteFiscal? origen, CancellationToken ct)

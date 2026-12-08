@@ -1,5 +1,17 @@
 # Facturación ARCA
 
+## Ampliación de facturas libres: datos de emisión
+
+Las facturas libres admiten conceptos Productos (1, predeterminado), Servicios (2) y Productos y servicios (3), en PES e IVA 21%. Servicios y mixtos requieren `servicioDesde`, `servicioHasta` y `vencimientoPago` (no anterior a la fecha de emisión). Su ventana de fecha es de ±10 días; Productos conserva la validación existente de ±5 días y mismo mes. No se renuevan fechas confirmadas durante reintentos.
+
+`POST /api/facturacion/libres/preview` recibe además `emision: {concepto, servicioDesde?, servicioHasta?, vencimientoPago?, actividades?: [{id,descripcion,orden}]}`. Se guarda en `DatosJson` y se devuelve dentro de `datos.emision`. Los históricos sin este objeto se interpretan como Productos sin actividades: no requiere migración ni regenerar archivos anteriores.
+
+`GET /api/facturacion/actividades?comprobanteId=...` consulta `FEParamGetActividades` con las credenciales del emisor/ambiente efectivo (el comprobante original en correcciones/reemplazos). Requiere admin/gestor. La carga precarga la primera actividad por orden de ARCA, permite quitarla o agregar otras, y distingue una lista vacía de una consulta fallida. La revisión valida los identificadores seleccionados contra ARCA y guarda las descripciones oficiales; las NC conservan las actividades históricas. No se implementan remitos electrónicos de regímenes especiales.
+
+Las NC conservan concepto, actividades y período. Para una NC de servicios, `POST /api/facturacion/{id}/nota-credito` exige `vencimientoPago`, presentado para revisión en el diálogo de confirmación; no se reutiliza silenciosamente un vencimiento anterior a su fecha. Las correcciones de NC solo permiten cambiar este vencimiento, fecha y observaciones, conservando los demás datos fiscales originales.
+
+El formulario libre tiene secciones plegables inicialmente abiertas, fecha/observaciones arriba y selector Kg/Unidades/Otras unidades. Conserva unidades históricas adicionales. La revisión muestra una tabla de ítems y totales separados. El PDF incluye concepto, período, actividades y observaciones. El alta desde Ventas sigue limitada a Productos.
+
 Implementación inicial: facturas A y notas de crédito A totales, bienes nacionales en PES, precios netos e IVA 21%. No importa ni factura operaciones históricas. Las ventas sin emisión conservan su importe y remito.
 
 ## Configuración

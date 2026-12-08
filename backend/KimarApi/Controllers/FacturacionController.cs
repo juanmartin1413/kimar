@@ -21,7 +21,34 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
     [HttpPost("preview")]
     public async Task<IActionResult> Preview(PreviewFacturaRequest req) => Ok(FacturacionService.Map(await svc.PreviewAsync(req, UserId)));
     [HttpPost("libres/preview")]
-    public async Task<IActionResult> PreviewLibre(PreviewLibreRequest req) => Ok(FacturacionService.Map(await svc.PreviewLibreAsync(req, UserId, HttpContext.RequestAborted)));
+    public async Task<IActionResult> PreviewLibre(PreviewLibreRequest req, [FromServices] IArcaClient arca)
+    {
+        FiscalRules.ValidateEmision(req.Emision, req.Fecha);
+        if (req.Emision?.Actividades is { Count: > 0 } selected)
+        {
+            var context = await ActividadesContext(req.ComprobanteId);
+            // Las NC conservan la copia histórica; no dependen del catálogo actual.
+            if (context.Tipo != 3)
+            {
+                var available = await arca.ActividadesAsync(context, HttpContext.RequestAborted);
+                if (selected.Any(a => !available.Any(b => b.Id == a.Id)))
+                    throw new FiscalException("Una actividad ya no está habilitada para este emisor. Actualizá las actividades.");
+                req = req with { Emision = req.Emision with { Actividades = selected.Select(a => available.First(b => b.Id == a.Id)).ToList() } };
+            }
+        }
+        return Ok(FacturacionService.Map(await svc.PreviewLibreAsync(req, UserId, HttpContext.RequestAborted)));
+    }
+    private async Task<KimarApi.Models.Entities.ComprobanteFiscal> ActividadesContext(Guid? comprobanteId)
+    {
+        if (comprobanteId.HasValue)
+            return await db.ComprobantesFiscales.AsNoTracking().SingleOrDefaultAsync(c => c.Id == comprobanteId.Value && c.Origen == "libre")
+                ?? throw new FiscalException("Comprobante libre inexistente.");
+        var emisor = config.Emisor(config.EmisorActivo, config.Ambiente);
+        return new() { EmisorId = emisor.Id, Ambiente = config.Ambiente, CuitEmisor = emisor.Cuit, PuntoVenta = emisor.PuntoVenta };
+    }
+    [HttpGet("actividades")]
+    public async Task<IActionResult> Actividades([FromServices] IArcaClient arca, [FromQuery] Guid? comprobanteId = null) =>
+        Ok(await arca.ActividadesAsync(await ActividadesContext(comprobanteId), HttpContext.RequestAborted));
     [HttpPost("libres")]
     public async Task<IActionResult> ConfirmarLibre(ConfirmarLibreRequest req) => Accepted(FacturacionService.Map(await svc.ConfirmarLibreAsync(req, UserId, HttpContext.RequestAborted)));
     [HttpGet]
