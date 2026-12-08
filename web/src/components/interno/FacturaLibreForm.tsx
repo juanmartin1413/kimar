@@ -214,7 +214,9 @@ export function FacturaLibreForm() {
             <p className="text-xs text-slate-500">Actividades habilitadas por ARCA para este emisor. Podés cambiar o quitar la selección para esta factura.</p>
             {activityLoading && <p role="status" className="text-sm">Consultando actividades…</p>}
             {activityError && <p role="alert" className="text-sm text-red-700">{activityError}</p>}
-            {!activityLoading && !activityError && actividades.length === 0 && <p className="text-sm text-slate-500">ARCA no devolvió actividades para este emisor.</p>}
+            {!activityLoading && !activityError && actividades.length === 0 && <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{(source?.ambiente || config?.ambiente) === 'homologation'
+              ? 'ARCA no devolvió actividades para este emisor en homologación. Podés continuar la prueba sin asociar actividades. Los datos de producción se consultan por separado.'
+              : 'ARCA no devolvió actividades para este emisor en producción.'}</p>}
             {(emision.actividades || []).map(a => <div key={a.id} className="flex items-center gap-2 rounded-lg bg-blue-50 p-2 text-sm"><span className="flex-1">{a.id} · {a.descripcion}</span><button type="button" aria-label={`Quitar actividad ${a.id}`} className="rounded-lg p-2 text-red-700 hover:bg-red-100" onClick={() => setEmision({ ...emision, actividades: emision.actividades?.filter(x => x.id !== a.id) })}><Trash2 size={17} aria-hidden="true" /></button></div>)}
             <label className="block text-sm">Agregar actividad<select className={field} value="" disabled={activityLoading || actividades.length === 0} onChange={e => {
               const a = actividades.find(x => x.id === Number(e.target.value))
@@ -247,7 +249,7 @@ export function FacturaLibreForm() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Producto (opcional)<select className={field} value={row.productoId || ''} onChange={e => {
               const p = data.productos.find(p => p.id === e.target.value)
-              updateRow(row.key, p ? { productoId: p.id, descripcion: p.nombre, unidad: p.unidad, precioUnitario: p.precioKg } : { productoId: null })
+              updateRow(row.key, p ? { productoId: p.id, descripcion: p.nombre, unidad: p.unidad, precioUnitario: p.precioKg } : { ...emptyRow(), key: row.key })
             }}><option value="">Ítem libre</option>{data.productos.filter(p => p.activo || p.id === row.productoId).map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
             <label className="text-sm">Descripción<input required maxLength={300} className={field} value={row.descripcion} onChange={e => updateRow(row.key, { descripcion: e.target.value })} /></label>
           </div>

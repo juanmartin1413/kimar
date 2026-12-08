@@ -119,10 +119,15 @@ public class ArcaClient(HttpClient http, FiscalConfig config) : IArcaClient
     }
     public static List<ActividadFiscal> ParseActividades(XDocument res)
     {
-        if (res.Descendants().Any(x => x.Name.LocalName == "Err"))
-            throw new FiscalException("No se pudieron consultar las actividades: " + Messages(res));
         if (!res.Descendants().Any(x => x.Name.LocalName == "FEParamGetActividadesResult"))
             throw new ArcaTransientException("ARCA devolvió una respuesta de actividades incompleta.");
+        var errors = res.Descendants().Where(x => x.Name.LocalName == "Err").ToList();
+        // ARCA representa una consulta sin registros con 602 (también en homologación).
+        // No ocultar errores adicionales ni respuestas contradictorias con actividades.
+        if (errors.Count > 0 && errors.All(x => Value(x, "Code") == "602") &&
+            !res.Descendants().Any(x => x.Name.LocalName == "ActividadesTipo")) return [];
+        if (errors.Count > 0)
+            throw new FiscalException("No se pudieron consultar las actividades: " + Messages(res));
         var actividades = new List<ActividadFiscal>();
         foreach (var x in res.Descendants().Where(x => x.Name.LocalName == "ActividadesTipo"))
         {

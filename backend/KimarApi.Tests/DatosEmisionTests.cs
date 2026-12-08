@@ -77,6 +77,18 @@ public class DatosEmisionTests
     }
 
     [TestMethod]
+    public void ActivityNoResults602IsEmptyButOtherErrorsRemainVisible()
+    {
+        const string emptyError = "<Err><Code>602</Code><Msg>Sin Resultados: - Metodo FEParamGetActividades</Msg></Err>";
+        XDocument Response(string errors, string result = "") => XDocument.Parse($"<soap:Envelope xmlns:soap='http://schemas.xmlsoap.org/soap/envelope/'><soap:Body><FEParamGetActividadesResponse xmlns='http://ar.gov.afip.dif.FEV1/'><FEParamGetActividadesResult>{result}<Errors>{errors}</Errors></FEParamGetActividadesResult></FEParamGetActividadesResponse></soap:Body></soap:Envelope>");
+        Assert.AreEqual(0, ArcaClient.ParseActividades(Response(emptyError)).Count);
+        Assert.ThrowsException<FiscalException>(() => ArcaClient.ParseActividades(Response(emptyError + "<Err><Code>500</Code><Msg>Error interno</Msg></Err>")));
+        Assert.ThrowsException<FiscalException>(() => ArcaClient.ParseActividades(Response("<Err><Code>600</Code><Msg>Credenciales inválidas</Msg></Err>")));
+        Assert.ThrowsException<FiscalException>(() => ArcaClient.ParseActividades(Response(emptyError,
+            "<ResultGet><ActividadesTipo><Id>463130</Id><Orden>1</Orden><Desc>Venta de pescado</Desc></ActividadesTipo></ResultGet>")));
+    }
+
+    [TestMethod]
     public async Task ServiceInvoiceCreditAndReplacementPreserveSnapshot()
     {
         await using var f = await Fixture.Create();
