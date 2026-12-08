@@ -2,48 +2,43 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { PdfButton } from './PdfButton'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
 import { notificar } from '@/lib/notificaciones'
 import { api } from '@/lib/api'
 import { formatPeso, formatFecha, today, addDaysIso } from '@/lib/format'
-import { ComprobanteFiscal, FiscalConfig, fiscalLabels, fiscalStatusClass, ReceptorFiscal } from '@/lib/facturacion'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { FacturaResumen, ReceptorFields } from './FacturaEditor'
+import { ComprobanteFiscal, FiscalConfig, fiscalLabels, fiscalStatusClass } from '@/lib/facturacion'
+import { workHref } from '@/lib/workNavigation'
+import { useListState, useListScroll } from './useListState'
+
 
 const button = 'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors'
 const primary = 'inline-flex items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed'
 const creditButton = 'rounded-lg border border-amber-300 bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-200 disabled:opacity-50'
 export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuardar = false }: { ventaId?: string; onFiscalChange?: () => void; cambiosSinGuardar?: boolean }) {
   const { canManageData } = useAuth()
-  const router = useRouter()
-  const [huellaVenta, setHuellaVenta] = useState<string>()
-  const [sinCambios, setSinCambios] = useState(false)
-  const [confirmarSinCambios, setConfirmarSinCambios] = useState(false)
+  const router = useRouter(); const params = useSearchParams(); useListScroll()
   const { refresh, data } = useData()
   const [items, setItems] = useState<ComprobanteFiscal[]>([])
   const [relacionados, setRelacionados] = useState<ComprobanteFiscal[]>([])
-  const [filtros, setFiltros] = useState(() => ({ fechaDesde: addDaysIso(today(), -6), fechaHasta: today(), clienteId: '', numero: '', origen: '', receptor: '' }))
+  const [filtros, setFiltros] = useState(() => ({ fechaDesde: params.get('fechaDesde') ?? addDaysIso(today(), -6), fechaHasta: params.get('fechaHasta') ?? today(), clienteId: params.get('clienteId') || '', numero: params.get('numero') || '', origen: params.get('origen') || '', receptor: params.get('receptor') || '' }))
   const [aplicados, setAplicados] = useState(filtros)
+  function applyFilters(values: typeof filtros) {
+    setAplicados(values)
+    if (!ventaId) { const url = new URL(window.location.href); Object.entries(values).forEach(([key, value]) => url.searchParams.set(key, value)); window.history.replaceState(null, '', url.pathname + url.search) }
+  }
   const requestId = useRef(0)
   const [config, setConfig] = useState<FiscalConfig | null>(null)
   const [total, setTotal] = useState(0)
-  const [pagina, setPagina] = useState(1)
-  const [estado, setEstado] = useState('')
+  const [paginaText, setPaginaText] = useListState('pagina', '1')
+  const pagina = Math.max(1, Number(paginaText) || 1)
+  function setPagina(next: number | ((value: number) => number)) { setPaginaText(String(typeof next === 'function' ? next(pagina) : next)) }
+  const [estado, setEstado] = useListState('estado')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [selected, setSelected] = useState<{ c: ComprobanteFiscal; action: 'nc' | 'corregir' | 'reemplazar' } | null>(null)
-  const [detalle, setDetalle] = useState<ComprobanteFiscal | null>(null)
-  const [motivo, setMotivo] = useState('')
-  const [vencimientoNc, setVencimientoNc] = useState(today())
-  const [efecto, setEfecto] = useState('')
-  const [receptor, setReceptor] = useState<ReceptorFiscal>({ razonSocial: '', cuit: '', condicionIva: 0, domicilio: '' })
-  const [descripciones, setDescripciones] = useState<string[]>([])
-  const [observaciones, setObservaciones] = useState('')
-  const [fecha, setFecha] = useState(today())
   const load = useCallback(async () => {
     const current = ++requestId.current
     const query = new URLSearchParams({ pagina: String(pagina) })
@@ -68,28 +63,13 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
     api.get<FiscalConfig>('/api/facturacion/configuracion').then(setConfig).catch(e => setError(e.message))
     return () => { active = false; ++requests.current; clearInterval(timer) }
   }, [load, canManageData])
-  async function open(c: ComprobanteFiscal, action: 'nc' | 'corregir' | 'reemplazar') {
-    if (c.origen === 'libre' && action !== 'nc') {
-      router.push(`/interno/facturacion/nueva?comprobanteId=${c.id}&accion=${action}`)
-      return
-    }
-    setConfirmarSinCambios(false); setSinCambios(false); setHuellaVenta(undefined)
-    if (action === 'reemplazar') {
-      if (cambiosSinGuardar) { setError('Guardá los cambios de la venta antes de emitir la factura de reemplazo.'); return }
-      setBusy(true)
-      try {
-        const preview = await api.get<{ comprobante: ComprobanteFiscal; huellaVenta: string; sinCambios: boolean }>('/api/facturacion/' + c.id + '/reemplazo-preview')
-        c = preview.comprobante; setHuellaVenta(preview.huellaVenta); setSinCambios(preview.sinCambios)
-      } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo preparar el reemplazo'); return }
-      finally { setBusy(false) }
-    }
-    setSelected({ c, action }); setMotivo(''); setEfecto(''); setReceptor(c.datos.receptor)
-    setVencimientoNc((c.datos.emision?.vencimientoPago || '') > today() ? c.datos.emision!.vencimientoPago! : today())
-    setDescripciones(c.datos.items.map(i => i.descripcion)); setObservaciones(c.datos.observaciones || ''); setFecha(today()); setError('')
+  function open(c: ComprobanteFiscal, action: 'nc' | 'corregir' | 'reemplazar') {
+    if (cambiosSinGuardar) { setError('Guardá los cambios de la venta antes de continuar con la operación fiscal.'); return }
+    router.push(workHref(c.origen === 'libre' && action !== 'nc' ? `/interno/facturacion/nueva?comprobanteId=${c.id}&accion=${action}` : `/interno/facturacion/${c.id}/${action === 'nc' ? 'nota-credito' : action}`))
   }
   async function run(fn: () => Promise<unknown>, message: string) {
     setBusy(true); setError('')
-    try { await fn(); notificar(message); setSelected(null); await load(); refresh(); onFiscalChange?.() }
+    try { await fn(); notificar(message); await load(); refresh(); onFiscalChange?.() }
     catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación') }
     finally { setBusy(false) }
   }
@@ -109,7 +89,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
     {!ventaId && <form className="rounded-xl border border-slate-200 bg-white p-4 space-y-3" onSubmit={e => {
       e.preventDefault()
       if (filtros.fechaDesde && filtros.fechaHasta && filtros.fechaDesde > filtros.fechaHasta) { setError('Fecha desde no puede ser posterior a Fecha hasta.'); return }
-      setError(''); setPagina(1); setAplicados({ ...filtros })
+      setError(''); setPagina(1); applyFilters({ ...filtros })
     }}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm font-medium">Origen<select className="mt-1 block w-full rounded-lg border p-2" value={filtros.origen} onChange={e => setFiltros({ ...filtros, origen: e.target.value })}><option value="">Todos</option><option value="venta">Ventas</option><option value="libre">Facturas libres</option></select></label>
@@ -125,7 +105,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
       <option value="">Todos</option>{Object.entries(fiscalLabels).filter(([id]) => id !== 'borrador').map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select></label><button type="submit" className={primary}>Aplicar filtros</button><button type="button" className={button} onClick={() => {
         const defaults = { fechaDesde: addDaysIso(today(), -6), fechaHasta: today(), clienteId: '', numero: '', origen: '', receptor: '' }
-        setFiltros(defaults); setAplicados(defaults); setEstado(''); setPagina(1)
+        setFiltros(defaults); applyFilters(defaults); setEstado(''); setPagina(1)
       }}>Últimos 7 días</button></div>
       <p className="text-xs text-slate-500">Fechas de emisión, inclusive. Para consultar todo el historial, dejá ambas fechas vacías.</p>
       {!loading && <p className="text-sm text-slate-600">{total} comprobantes encontrados</p>}
@@ -148,7 +128,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
         </details>}
         {c.errorPdf && <p className="text-sm text-amber-800">El comprobante está autorizado. El PDF todavía no está disponible.</p>}
         <div className="flex flex-wrap gap-2">
-          <button className={button} onClick={() => setDetalle(c)}>Ver detalle</button>
+          <button className={button} onClick={() => router.push(workHref('/interno/facturacion/' + c.id))}>Ver detalle</button>
           {c.pdfDisponible && <PdfButton disabled={busy} onClick={() => run(() => api.download(`/api/facturacion/${c.id}/pdf`, `${c.tipo === 3 ? 'NC' : 'FC'}-A-${c.numeroCompleto}.pdf`), 'PDF descargado')}>Descargar PDF</PdfButton>}
           {c.estado !== 'rechazado' && c.estado !== 'en_proceso' && (c.estado !== 'autorizado' || !c.pdfDisponible || c.errorPdf) && <button disabled={busy} className={button} onClick={() => run(() => api.post(`/api/facturacion/${c.id}/reintentar`), 'Reintento solicitado. El proceso continuará en segundo plano.')}>{c.estado === 'autorizado' ? 'Regenerar PDF' : 'Reintentar ahora'}</button>}
           {['rechazado', 'requiere_atencion'].includes(c.estado) && !c.numero && <button className={button} onClick={() => open(c, 'corregir')}>Corregir y confirmar</button>}
@@ -159,51 +139,5 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
       </article>
     })}
     {total > 50 && <div className="flex items-center gap-3"><button className={button} disabled={pagina === 1} onClick={() => setPagina(p => p - 1)}>Anterior</button><span>Página {pagina}</span><button className={button} disabled={pagina * 50 >= total} onClick={() => setPagina(p => p + 1)}>Siguiente</button></div>}
-    <Dialog open={!!selected} onOpenChange={v => { if (!v && !busy) setSelected(null) }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogTitle>{selected?.action === 'nc' ? 'Confirmar nota de crédito total' : 'Revisar y confirmar factura'}</DialogTitle>
-        {selected && <>
-          {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
-          <FacturaResumen comprobante={selected.c} />
-          {selected.action === 'reemplazar' && sinCambios && !confirmarSinCambios && <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4" role="alert">
-            <p>La venta no ha sido modificada respecto a lo reflejado en la factura original. Ajustá los productos que hagan falta para emitir una factura de reemplazo actualizada.</p>
-            <div className="flex flex-wrap gap-2"><button className={primary} onClick={() => setConfirmarSinCambios(true)}>Emitir de todas formas</button><button className={button} onClick={() => { setSelected(null); router.push('/interno/ventas/' + selected.c.ventaId + '#productos'); document.getElementById('productos')?.scrollIntoView({ behavior: 'smooth' }) }}>Editar venta</button></div>
-          </div>}
-          {selected.action === 'nc' && <div className="space-y-3">
-            <label className="block text-sm">Motivo<textarea className="w-full border rounded p-2" value={motivo} maxLength={500} onChange={e => setMotivo(e.target.value)} /></label>
-            <label className="block text-sm">Efecto de la nota de crédito<select className="w-full border rounded p-2" value={efecto} onChange={e => setEfecto(e.target.value)}>
-              <option value="">Seleccionar…</option>
-              {selected.c.origen === 'libre' ? <><option value="anular_factura">Anular factura</option><option value="correccion_fiscal">Corregir y refacturar</option></> : <><option value="anular_venta">Anular la venta: descontar deuda / generar saldo a favor</option><option value="correccion_fiscal">Corregir factura: conservar venta y deuda, para refacturar</option></>}
-            </select></label>
-            <p className="text-sm">Se emitirá una NC por el total. No devuelve mercadería al stock ni reintegra dinero automáticamente.</p>
-            {(selected.c.datos.emision?.concepto ?? 1) !== 1 && <label className="block text-sm">Vencimiento de pago de la NC<input type="date" min={today()} className="mt-1 w-full rounded-lg border p-2" value={vencimientoNc} onChange={e => setVencimientoNc(e.target.value)} /><span className="text-xs text-slate-500">La NC conserva el período de servicios. Revisá este vencimiento, que no puede ser anterior a la fecha de emisión de hoy.</span></label>}
-            <button className={creditButton} disabled={busy || !motivo.trim() || !efecto || ((selected.c.datos.emision?.concepto ?? 1) !== 1 && (!vencimientoNc || vencimientoNc < today()))} onClick={() => run(() => api.post(`/api/facturacion/${selected.c.id}/nota-credito`, { motivo, efectoComercial: efecto, vencimientoPago: (selected.c.datos.emision?.concepto ?? 1) !== 1 ? vencimientoNc : null }), 'Nota de crédito solicitada. Su efecto se aplica al autorizarse.')}>{busy ? 'Procesando…' : 'Confirmar y emitir NC total'}</button>
-          </div>}
-          {['corregir', 'reemplazar'].includes(selected.action) && !(selected.action === 'reemplazar' && sinCambios && !confirmarSinCambios) && <div className="space-y-3">
-            <ReceptorFields value={receptor} onChange={setReceptor} disabled={busy || selected.c.tipo === 3} />
-            <label className="block text-sm">Fecha confirmada<input className="block border rounded p-2" type="date" value={fecha} onChange={e => setFecha(e.target.value)} /></label>
-            {descripciones.map((d, i) => <label key={i} className="block text-sm">Descripción fiscal {i + 1}<input className="w-full border rounded p-2" maxLength={300} value={d} onChange={e => setDescripciones(p => p.map((v, n) => n === i ? e.target.value : v))} /></label>)}
-            <label className="block text-sm">Observaciones<textarea className="w-full border rounded p-2" maxLength={500} value={observaciones} onChange={e => setObservaciones(e.target.value)} /></label>
-            <p className="text-sm">{selected.action === 'reemplazar' ? 'Los productos e importes corresponden a la venta guardada. Se conserva el emisor original.' : 'Los importes se conservan. La emisión usará el emisor original y los datos confirmados arriba.'}</p>
-            <button className={primary} disabled={busy} onClick={() => run(() => api.post(`/api/facturacion/${selected.c.id}/${selected.action}`, { receptor, descripciones, observaciones, fecha, huellaVenta, confirmarSinCambios }), 'Datos confirmados. Emisión en cola.')}>{busy ? 'Procesando…' : 'Confirmar datos y solicitar emisión'}</button>
-          </div>}
-        </>}
-      </DialogContent>
-    </Dialog>
-    <Dialog open={!!detalle} onOpenChange={v => { if (!v) setDetalle(null) }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-        <DialogTitle>Detalle del comprobante</DialogTitle>
-        {detalle && <>
-          <FacturaResumen comprobante={detalle} />
-          <p className="text-sm">Fecha: {formatFecha(detalle.fecha)} · {detalle.origen === 'libre' ? 'Factura libre' : 'Asociada a venta'}</p>
-          <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio neto</th><th>IVA</th><th>Total</th></tr></thead><tbody>
-            {detalle.datos.items.map((i, n) => <tr key={n} className="border-t"><td className="py-2">{i.descripcion}</td><td>{i.cantidad} {i.unidad}</td><td>{formatPeso(i.precio)}</td><td>{formatPeso(i.iva)}</td><td>{formatPeso(i.neto + i.iva)}</td></tr>)}
-          </tbody></table></div>
-          {detalle.comprobanteOrigenId && <button className={button} onClick={() => api.get<ComprobanteFiscal>(`/api/facturacion/${detalle.comprobanteOrigenId}`).then(setDetalle).catch(e => setError(e.message))}>Ver factura acreditada</button>}
-          {detalle.reemplazaId && <button className={button} onClick={() => api.get<ComprobanteFiscal>(`/api/facturacion/${detalle.reemplazaId}`).then(setDetalle).catch(e => setError(e.message))}>Ver factura reemplazada</button>}
-          {relacionados.filter(c => c.comprobanteOrigenId === detalle.id || c.reemplazaId === detalle.id).map(c => <button key={c.id} className={button} onClick={() => setDetalle(c)}>Ver {c.tipo === 3 ? 'NC' : 'reemplazo'} · {c.numeroCompleto || fiscalLabels[c.estado]}</button>)}
-        </>}
-      </DialogContent>
-    </Dialog>
   </section>
 }

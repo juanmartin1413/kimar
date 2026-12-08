@@ -10,6 +10,7 @@ import { api } from '@/lib/api'
 import { today, formatPeso } from '@/lib/format'
 import { ComprobanteFiscal, FiscalConfig, ReceptorFiscal, receptorCliente, fiscalLabels, roundMoney, ActividadFiscal, DatosEmision, conceptoLabels, unidadesFactura, fechaFiscal } from '@/lib/facturacion'
 import { FacturaResumen, ReceptorFields } from './FacturaEditor'
+import { safeReturn } from '@/lib/workNavigation'
 import { PdfButton } from './PdfButton'
 
 interface Row { key: string; productoId: string | null; descripcion: string; unidad: string; cantidad: number; precioUnitario: number }
@@ -22,6 +23,7 @@ export function FacturaLibreForm() {
   const { canManageData } = useAuth()
   const { data } = useData()
   const search = useSearchParams()
+  const returnTo = safeReturn(search.get('returnTo'), '/interno/facturacion')
   const sourceId = search.get('comprobanteId')
   const action = search.get('accion')
   const recoveryKey = `kimar-factura-libre:${sourceId || 'nueva'}:${action || 'alta'}`
@@ -179,7 +181,7 @@ export function FacturaLibreForm() {
     {!waiting && result.estado !== 'autorizado' && <p>La solicitud quedó registrada. Podés seguir su estado desde Facturación.</p>}
     {result.estado === 'autorizado' && !result.pdfDisponible && <p>El PDF se está preparando. Podés descargarlo desde Facturación cuando esté disponible.</p>}
     {error && <p role="alert">{error}</p>}
-    <div className="flex flex-wrap gap-3"><Link className={button} href="/interno/facturacion">Volver a Facturación</Link>
+    <div className="flex flex-wrap gap-3"><Link className={button} href={returnTo}>Volver a Facturación</Link>
       {result.pdfDisponible && <PdfButton onClick={() => api.download(`/api/facturacion/${result.id}/pdf`, `comprobante-${result.numeroCompleto}.pdf`).catch(e => setError(e.message))}>Descargar PDF</PdfButton>}
     </div>
   </section>
@@ -264,7 +266,7 @@ export function FacturaLibreForm() {
         </fieldset></div>
       </section>
       <p className="rounded-lg bg-blue-50 p-4">Neto: {formatPeso(neto)} · IVA 21%: {formatPeso(roundMoney(neto * .21))} · <strong>Total: {formatPeso(roundMoney(neto + roundMoney(neto * .21)))}</strong></p>
-      <div className="flex flex-wrap gap-3"><Link className={button} href="/interno/facturacion">Cancelar</Link><button className={primary} disabled={busy || rows.length === 0 || (!source && !!config?.error) || (!!sourceId && !source)}>{busy ? 'Preparando revisión…' : 'Revisar factura'}</button></div>
+      <div className="flex flex-wrap gap-3"><Link className={button} href={returnTo}>Cancelar</Link><button className={primary} disabled={busy || rows.length === 0 || (!source && !!config?.error) || (!!sourceId && !source)}>{busy ? 'Preparando revisión…' : 'Revisar factura'}</button></div>
     </form>}
   </section>
 }

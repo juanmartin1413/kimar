@@ -1,5 +1,6 @@
 'use client'
 
+import { WorkActions } from './WorkPage'
 import { useRef, useState } from 'react'
 import { useData } from '@/contexts/DataContext'
 import { api } from '@/lib/api'
@@ -68,13 +69,13 @@ export function CobranzaForm({ initial, onDone, onBusy }: { initial?: Cobranza; 
       }
     } finally { lock(false) }
   }
-  return <div className="space-y-4">
+  return <div className="space-y-5 rounded-xl border bg-white p-5">
     <fieldset disabled={busy || !!savedId || uncertain} className="space-y-4">
       <label className="block text-sm">Cliente *<select className={field} value={clienteId} onChange={e => { setCliente(e.target.value); setPreview(null) }}>
         <option value="">Seleccionar…</option>{data.clientes.filter(c => c.activo).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
       </select></label>
       <EstadoCuentaCliente clienteId={clienteId} />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="text-sm">Monto recibido *<input type="number" min="0.01" step="0.01" className={field} value={monto} onChange={e => { setMonto(e.target.value); setPreview(null) }} /></label>
         <label className="text-sm">Fecha del pago *<input type="date" className={field} value={fecha} onChange={e => setFecha(e.target.value)} /></label>
       </div>
@@ -101,9 +102,9 @@ export function CobranzaForm({ initial, onDone, onBusy }: { initial?: Cobranza; 
     {savedId && <p className="text-green-800">Pago registrado. {files.length > 0 ? `${files.length} comprobante(s) pendiente(s) de carga.` : ''}</p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     {uncertain && <p className="text-sm">No se pudo confirmar la respuesta. Reintentá con los mismos datos para recuperar el resultado sin duplicar el pago.</p>}
-    <button type="button" disabled={busy || (!savedId && (!valid || !fecha))} onClick={confirmar} className="rounded-lg bg-blue-800 text-white px-4 py-2 disabled:opacity-50">
+    <WorkActions><strong className="mr-auto">Monto recibido: {dinero(Number(monto) || 0)}</strong><button data-work-change type="button" disabled={busy || (!savedId && (!valid || !fecha))} onClick={confirmar} className="rounded-lg bg-blue-800 text-white px-4 py-2 disabled:opacity-50">
       {busy ? 'Procesando…' : savedId ? (files.length ? 'Reintentar comprobantes' : 'Finalizar') : uncertain ? 'Reintentar confirmación' : 'Confirmar distribución y registrar pago'}
-    </button>
+    </button></WorkActions>
     {savedId && !busy && <button type="button" className="ml-3 underline" onClick={onDone}>Cerrar y completar adjuntos después</button>}
   </div>
 }

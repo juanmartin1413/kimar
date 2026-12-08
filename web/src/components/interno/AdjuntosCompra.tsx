@@ -9,12 +9,14 @@ import { FotoSlot, FotoState, FOTO_VACIA } from '@/components/interno/FotoSlot'
 // Ver/subir/borrar/reemplazar las fotos de remito y factura de una compra ya registrada.
 // Las existentes se traen del servidor (data: URL armado con el base64 de /api/adjuntos/{id});
 // las nuevas usan el mismo FotoSlot que RegistrarCompraModal, que no distingue el origen del preview.
-export function AdjuntosCompra({ compraId }: { compraId: string }) {
+export function AdjuntosCompra({ compraId, onBusy }: { compraId: string; onBusy?: (busy: boolean) => void }) {
   const { getAdjuntos, getAdjuntoContenido, subirAdjunto, eliminarAdjunto } = useData()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const [remitoFoto, setRemitoFoto] = useState<FotoState>({ ...FOTO_VACIA, loading: true })
   const [facturaFoto, setFacturaFoto] = useState<FotoState>({ ...FOTO_VACIA, loading: true })
+
+  useEffect(() => { onBusy?.(remitoFoto.subiendo || facturaFoto.subiendo) }, [remitoFoto.subiendo, facturaFoto.subiendo, onBusy])
 
   useEffect(() => {
     let cancelado = false
@@ -59,7 +61,7 @@ export function AdjuntosCompra({ compraId }: { compraId: string }) {
         subiendo: false,
       })
     } catch {
-      setFoto(FOTO_VACIA)
+      setError('La compra está registrada, pero no se pudo subir el documento. Reintentá la carga.'); setFoto(f => ({ ...f, subiendo: false }))
     }
   }
 
@@ -68,14 +70,14 @@ export function AdjuntosCompra({ compraId }: { compraId: string }) {
     const setFoto = tipo === 'remito' ? setRemitoFoto : setFacturaFoto
     if (!foto.adjunto) return
     setFoto(f => ({ ...f, subiendo: true }))
-    await eliminarAdjunto(foto.adjunto.id)
-    setFoto(FOTO_VACIA)
+    try { await eliminarAdjunto(foto.adjunto.id); setFoto(FOTO_VACIA) }
+    catch { setError('No se pudo quitar el documento.'); setFoto(f => ({ ...f, subiendo: false })) }
   }
 
   if (error) return <QueryState error={error} retry={() => setRevision(n => n + 1)} />
 
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <Label className="text-xs">Foto de remito</Label>
         <FotoSlot foto={remitoFoto} onFile={f => handleSubir('remito', f)} onQuitar={() => handleQuitar('remito')} />

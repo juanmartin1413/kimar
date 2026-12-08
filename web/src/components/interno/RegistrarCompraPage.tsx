@@ -1,8 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useData } from '@/contexts/DataContext'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { WorkPage, WorkActions, useWorkReturn } from './WorkPage'
+import { useSearchParams } from 'next/navigation'
+import { markWorkSaved } from '@/lib/workNavigation'
+import { AdjuntosCompra } from './AdjuntosCompra'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,13 +15,8 @@ import { formatPeso, today } from '@/lib/format'
 import { Compra } from '@/lib/types'
 import { generateId } from '@/lib/storage'
 import { cn } from '@/lib/utils'
-import { FotoSlot, FotoState, FOTO_VACIA } from '@/components/interno/FotoSlot'
 import { Trash2 } from 'lucide-react'
 
-interface RegistrarCompraModalProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}
 
 interface ItemForm {
   key: string
@@ -32,8 +30,9 @@ function nuevoItem(): ItemForm {
   return { key: generateId(), productoId: '', calidadId: '', cantidad: '', precioUnitario: '' }
 }
 
-export function RegistrarCompraModal({ open, onOpenChange }: RegistrarCompraModalProps) {
-  const { data, registrarCompra, getCalidadesDelProducto, getFormaPagoVigente, subirAdjunto, eliminarAdjunto } = useData()
+export function RegistrarCompraPage() {
+  const params = useSearchParams(); const { back } = useWorkReturn('/interno/compras'); const gate = useRef(false)
+  const { data, registrarCompra, getCalidadesDelProducto, getFormaPagoVigente } = useData()
 
   const [proveedorId, setProveedorId] = useState('')
   const [fechaRecepcion, setFechaRecepcion] = useState(today())
@@ -41,25 +40,14 @@ export function RegistrarCompraModal({ open, onOpenChange }: RegistrarCompraModa
   const [nroFactura, setNroFactura] = useState('')
   const [observaciones, setObservaciones] = useState('')
   const [items, setItems] = useState<ItemForm[]>([nuevoItem()])
+  const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   // Tras crear la compra, se ofrece adjuntar fotos (necesitan el id ya generado)
   const [compraCreada, setCompraCreada] = useState<Compra | null>(null)
-  const [remitoFoto, setRemitoFoto] = useState<FotoState>(FOTO_VACIA)
-  const [facturaFoto, setFacturaFoto] = useState<FotoState>(FOTO_VACIA)
-
-  useEffect(() => {
-    if (!open) reset()
-  }, [open])
-
-  function reset() {
-    setProveedorId(''); setFechaRecepcion(today()); setNroRemito(''); setNroFactura('')
-    setObservaciones(''); setItems([nuevoItem()]); setError(''); setCompraCreada(null)
-    if (remitoFoto.previewUrl) URL.revokeObjectURL(remitoFoto.previewUrl)
-    if (facturaFoto.previewUrl) URL.revokeObjectURL(facturaFoto.previewUrl)
-    setRemitoFoto(FOTO_VACIA); setFacturaFoto(FOTO_VACIA)
-  }
+  const compraId = params.get('compraId')
+  const registrada = compraCreada || data.compras.find(c => c.id === compraId)
 
   function addItem() {
     setItems(prev => [...prev, nuevoItem()])
@@ -80,13 +68,14 @@ export function RegistrarCompraModal({ open, onOpenChange }: RegistrarCompraModa
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (gate.current) return
     if (!proveedorId || !nroRemito || items.length === 0) return
     if (!formaPagoVigente) {
       setError('Este proveedor no tiene una forma de pago negociada configurada. Configurala desde la pantalla de Proveedores antes de registrar la compra.')
       return
     }
     setError('')
-    setSaving(true)
+    gate.current = true; setSaving(true)
     try {
       const compra = await registrarCompra({
         proveedorId,
@@ -103,75 +92,26 @@ export function RegistrarCompraModal({ open, onOpenChange }: RegistrarCompraModa
             precioUnitario: parseFloat(i.precioUnitario) || 0,
           })),
       })
-      setCompraCreada(compra)
+      setCompraCreada(compra); markWorkSaved()
+      const url = new URL(window.location.href); url.searchParams.set('compraId', compra.id); window.history.replaceState(null, '', url.pathname + url.search)
     } catch (err) {
       setError(extraerError(err))
     } finally {
-      setSaving(false)
+      gate.current = false; setSaving(false)
     }
-  }
-
-  async function handleSubirFoto(tipo: 'remito' | 'factura', file: File) {
-    if (!compraCreada) return
-    const setFoto = tipo === 'remito' ? setRemitoFoto : setFacturaFoto
-    const previewUrl = URL.createObjectURL(file)
-    setFoto({ adjunto: null, previewUrl, loading: false, subiendo: true })
-    try {
-      const adjunto = await subirAdjunto('Compra', compraCreada.id, tipo, file)
-      setFoto({ adjunto, previewUrl, loading: false, subiendo: false })
-    } catch {
-      URL.revokeObjectURL(previewUrl)
-      setFoto(FOTO_VACIA)
-    }
-  }
-
-  async function handleQuitarFoto(tipo: 'remito' | 'factura') {
-    const foto = tipo === 'remito' ? remitoFoto : facturaFoto
-    const setFoto = tipo === 'remito' ? setRemitoFoto : setFacturaFoto
-    if (foto.previewUrl) URL.revokeObjectURL(foto.previewUrl)
-    setFoto(FOTO_VACIA)
-    if (foto.adjunto) await eliminarAdjunto(foto.adjunto.id)
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{compraCreada ? 'Compra registrada' : 'Registrar compra'}</DialogTitle>
-        </DialogHeader>
-
-        {compraCreada ? (
-          <div className="space-y-4">
-            <p className="text-sm text-gray-600">
-              Compra {compraCreada.nroRemito} registrada por {formatPeso(compraCreada.total)}.
-              Se generó el compromiso de pago según la forma de pago vigente del proveedor.
-            </p>
-            <p className="text-sm font-medium">Adjuntar comprobantes (opcional)</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Foto de remito</Label>
-                <FotoSlot
-                  foto={remitoFoto}
-                  onFile={f => handleSubirFoto('remito', f)}
-                  onQuitar={() => handleQuitarFoto('remito')}
-                />
-              </div>
-              <div>
-                <Label>Foto de factura</Label>
-                <FotoSlot
-                  foto={facturaFoto}
-                  onFile={f => handleSubirFoto('factura', f)}
-                  onQuitar={() => handleQuitarFoto('factura')}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button onClick={() => onOpenChange(false)}>Listo</Button>
-            </DialogFooter>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+    <WorkPage title={registrada ? 'Compra registrada' : 'Registrar compra'} fallback="/interno/compras" editable={!registrada} busy={saving || uploading}>
+      {compraId && !registrada ? <p role="alert">No se encontró la compra registrada.</p> : registrada ? <div className="space-y-5 rounded-xl border bg-white p-5">
+        <p>Compra {registrada.nroRemito} registrada por {formatPeso(registrada.total)}. Se generó el compromiso de pago.</p>
+        <h2 className="font-semibold">Adjuntar comprobantes (opcional)</h2>
+        <AdjuntosCompra compraId={registrada.id} onBusy={setUploading} />
+        <WorkActions><Button disabled={uploading} onClick={back}>Listo</Button></WorkActions>
+      </div>
+        : (
+          <form onSubmit={handleSubmit} className="space-y-5 rounded-xl border bg-white p-5">
+            <fieldset disabled={saving} className="space-y-5 min-w-0"><div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label htmlFor="proveedor">Proveedor *</Label>
                 <Select value={proveedorId} onValueChange={v => setProveedorId(v ?? '')} items={proveedoresItems}>
@@ -202,7 +142,7 @@ export function RegistrarCompraModal({ open, onOpenChange }: RegistrarCompraModa
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label htmlFor="nroRemito">Nro. de remito *</Label>
                 <Input id="nroRemito" value={nroRemito} onChange={e => setNroRemito(e.target.value)} placeholder="Ej: 0001-00001234" />
@@ -217,7 +157,7 @@ export function RegistrarCompraModal({ open, onOpenChange }: RegistrarCompraModa
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium">Ítems ({items.length}) — Total: {formatPeso(total)}</p>
-                <Button type="button" variant="outline" size="sm" onClick={addItem}>+ Agregar ítem</Button>
+                <Button type="button" variant="outline" size="sm" data-work-change onClick={addItem}>+ Agregar ítem</Button>
               </div>
               {items.map(item => (
                 <ItemRow
@@ -238,19 +178,18 @@ export function RegistrarCompraModal({ open, onOpenChange }: RegistrarCompraModa
 
             {error && <p className="text-xs text-red-500">{error}</p>}
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+            </fieldset><WorkActions><strong className="mr-auto">Total: {formatPeso(total)}</strong>
+              <Button type="button" variant="outline" disabled={saving} onClick={() => { if (window.confirm('¿Descartar la compra sin guardar?')) back() }}>Cancelar</Button>
               <Button
                 type="submit"
                 disabled={saving || !proveedorId || !nroRemito || !formaPagoVigente || items.every(i => !i.productoId || !(parseFloat(i.cantidad) > 0))}
               >
                 {saving ? 'Guardando...' : 'Registrar compra'}
               </Button>
-            </DialogFooter>
+            </WorkActions>
           </form>
         )}
-      </DialogContent>
-    </Dialog>
+    </WorkPage>
   )
 }
 
@@ -266,7 +205,7 @@ function ItemRow({ item, productosItems, calidades, onChange, onRemove }: {
 
   return (
     <div className="grid grid-cols-12 gap-2 items-end border border-gray-100 rounded-lg p-2">
-      <div className={requiereCalidad ? 'col-span-4' : 'col-span-6'}>
+      <div className={requiereCalidad ? 'col-span-12 md:col-span-4' : 'col-span-12 md:col-span-6'}>
         <Label className="text-xs">Producto</Label>
         <Select value={item.productoId} onValueChange={v => onChange({ productoId: v ?? '', calidadId: '' })} items={productosItems}>
           <SelectTrigger className="w-full">
@@ -280,7 +219,7 @@ function ItemRow({ item, productosItems, calidades, onChange, onRemove }: {
         </Select>
       </div>
       {requiereCalidad && (
-        <div className="col-span-3">
+        <div className="col-span-12 md:col-span-3">
           <Label className="text-xs">Calidad</Label>
           <Select value={item.calidadId} onValueChange={v => onChange({ calidadId: v ?? '' })} items={calidades.map(c => ({ value: c.id, label: c.nombre }))}>
             <SelectTrigger className="w-full">
@@ -294,17 +233,17 @@ function ItemRow({ item, productosItems, calidades, onChange, onRemove }: {
           </Select>
         </div>
       )}
-      <div className="col-span-2">
+      <div className="col-span-6 md:col-span-2">
         <Label className="text-xs">Cantidad (kg)</Label>
         <Input type="number" step="0.01" min="0" value={item.cantidad} onChange={e => onChange({ cantidad: e.target.value })} placeholder="0" />
       </div>
-      <div className="col-span-2">
+      <div className="col-span-6 md:col-span-2">
         <Label className="text-xs">Precio unit.</Label>
         <Input type="number" step="0.01" min="0" value={item.precioUnitario} onChange={e => onChange({ precioUnitario: e.target.value })} placeholder="0" />
       </div>
-      <div className={cn('flex items-center justify-end gap-1.5', requiereCalidad ? 'col-span-1' : 'col-span-2')}>
+      <div className={cn('flex items-center justify-end gap-1.5', 'col-span-12 md:col-span-2')}>
         <span className="text-xs text-gray-500 tabular-nums">{formatPeso(subtotal)}</span>
-        <button type="button" onClick={onRemove} className="text-gray-400 hover:text-red-500">
+        <button type="button" aria-label="Quitar producto" data-work-change onClick={onRemove} className="text-gray-400 hover:text-red-500">
           <Trash2 className="w-4 h-4" />
         </button>
       </div>

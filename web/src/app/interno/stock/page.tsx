@@ -1,5 +1,7 @@
 'use client'
 
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+
 import { useState } from 'react'
 import Link from 'next/link'
 import { useData } from '@/contexts/DataContext'
@@ -289,9 +291,9 @@ export default function StockPage() {
 
       {/* Modal para Stock Real */}
       {stockRealModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md p-6">
-            <h2 className="text-lg font-semibold mb-1">Registrar Stock Real</h2>
+        <Dialog open onOpenChange={setStockRealModalOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogTitle>Registrar Stock Real</DialogTitle>
             {(() => {
               const row = auditoria.find(r => r.productoId === productoSeleccionado && r.calidadId === calidadSeleccionada)
               return row ? (
@@ -326,8 +328,8 @@ export default function StockPage() {
                 </Button>
               </div>
             </div>
-          </Card>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   )

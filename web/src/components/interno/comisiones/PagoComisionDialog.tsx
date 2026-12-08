@@ -1,5 +1,7 @@
 'use client'
 
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+
 import { useState } from 'react'
 import { api } from '@/lib/api'
 import { ComisionDocumento, hoyComisiones, formatComision as formatPeso } from '@/lib/comisiones'
@@ -49,9 +51,9 @@ export function PagoComisionDialog({ accion, pendiente, storageKey, onClose, onS
     } finally { setBusy(false) }
   }
   const field = 'block w-full border rounded-lg px-3 py-2 mt-1'
-  return <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="pago-titulo">
-    <form onSubmit={guardar} className="bg-white rounded-2xl p-6 space-y-4 w-full max-w-lg max-h-[90vh] overflow-auto">
-      <h2 id="pago-titulo" className="text-xl font-bold">{accion.titulo}</h2>
+  return <Dialog open onOpenChange={open => { if (!open && !busy && !enviada) onClose() }}><DialogContent showCloseButton={!busy && !enviada} className="sm:max-w-lg">
+    <form onSubmit={guardar} className="space-y-4">
+      <DialogTitle>{accion.titulo}</DialogTitle>
       {accion.advertencia && !accion.liquidacion && <p className="text-sm bg-amber-50 text-amber-900 p-3 rounded">{accion.advertencia}</p>}
       {enviada ? <div className="bg-blue-50 p-4 rounded text-sm space-y-2">
         <p>Hay una confirmación en curso. Reintentar usa la misma operación y no duplica el pago.</p>
@@ -77,5 +79,5 @@ export function PagoComisionDialog({ accion, pendiente, storageKey, onClose, onS
         <button type="submit" disabled={busy || (!enviada && !!accion.liquidacion && importe <= 0)} className="bg-slate-900 text-white rounded-lg px-4 py-2 disabled:opacity-50">{busy ? 'Registrando…' : enviada ? 'Reintentar confirmación' : 'Confirmar y generar constancia'}</button>
       </div>
     </form>
-  </div>
+  </DialogContent></Dialog>
 }

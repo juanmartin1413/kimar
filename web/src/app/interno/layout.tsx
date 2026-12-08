@@ -1,7 +1,7 @@
 'use client'
 
 import { DataBoundary } from '@/components/interno/DataBoundary'
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { homePorRol, rutaPermitida } from '@/lib/permisos'
@@ -28,7 +28,7 @@ export default function InternoLayout({ children }: { children: React.ReactNode 
       <InternalSidebar />
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <InternalTopBar />
-        <main className="flex-1 overflow-auto p-4 md:p-6"><DataBoundary>{children}</DataBoundary></main>
+        <main className="flex-1 overflow-auto p-4 md:p-6"><Suspense fallback={<p>Cargando…</p>}><DataBoundary>{children}</DataBoundary></Suspense></main>
       </div>
     </div>
   )

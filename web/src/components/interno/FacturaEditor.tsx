@@ -16,7 +16,7 @@ export function ReceptorFields({ value, onChange, disabled = false, required = f
   </fieldset>
 }
 
-export function FacturaResumen({ comprobante: c }: { comprobante: ComprobanteFiscal }) {
+export function FacturaResumen({ comprobante: c, detalle = false }: { comprobante: ComprobanteFiscal; detalle?: boolean }) {
   const e = c.datos.emision
   return <div className="overflow-hidden rounded-xl border border-slate-200 bg-white text-sm shadow-sm">
     <div className="space-y-2 border-b border-blue-100 bg-blue-50 p-5">
@@ -32,8 +32,8 @@ export function FacturaResumen({ comprobante: c }: { comprobante: ComprobanteFis
       </div>
     </div>
     <div className="border-y border-slate-200"><h3 className="px-5 py-3 font-semibold">Detalle de ítems</h3><div className="overflow-x-auto">
-      <table className="w-full text-left"><thead className="bg-slate-100 text-xs text-slate-600"><tr><th className="px-5 py-3">Descripción</th><th className="p-3 text-right">Cantidad</th><th className="p-3">Unidad</th><th className="p-3 text-right">Precio unitario neto (sin IVA)</th><th className="px-5 py-3 text-right">Importe neto</th></tr></thead>
-        <tbody className="divide-y divide-slate-100">{c.datos.items.map((i, index) => <tr key={index} className="even:bg-slate-50"><td className="min-w-40 whitespace-pre-wrap break-words px-5 py-3">{i.descripcion}</td><td className="p-3 text-right tabular-nums">{i.cantidad}</td><td className="p-3">{unidadesFactura[i.unidad] || i.unidad}</td><td className="whitespace-nowrap p-3 text-right tabular-nums">{formatPeso(i.precio)}</td><td className="whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums">{formatPeso(i.neto)}</td></tr>)}</tbody>
+      <table className="w-full text-left"><thead className="bg-slate-100 text-xs text-slate-600"><tr><th className="px-5 py-3">Descripción</th><th className="p-3 text-right">Cantidad</th><th className="p-3">Unidad</th><th className="p-3 text-right">Precio unitario neto (sin IVA)</th><th className="px-5 py-3 text-right">Importe neto</th>{detalle && <><th className="p-3 text-right">IVA</th><th className="p-3 text-right">Total</th></>}</tr></thead>
+        <tbody className="divide-y divide-slate-100">{c.datos.items.map((i, index) => <tr key={index} className="even:bg-slate-50"><td className="min-w-40 whitespace-pre-wrap break-words px-5 py-3">{i.descripcion}</td><td className="p-3 text-right tabular-nums">{i.cantidad}</td><td className="p-3">{unidadesFactura[i.unidad] || i.unidad}</td><td className="whitespace-nowrap p-3 text-right tabular-nums">{formatPeso(i.precio)}</td><td className="whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums">{formatPeso(i.neto)}</td>{detalle && <><td className="p-3 text-right whitespace-nowrap">{formatPeso(i.iva)}</td><td className="p-3 text-right whitespace-nowrap">{formatPeso(i.neto + i.iva)}</td></>}</tr>)}</tbody>
       </table>
     </div></div>
     <div className="grid gap-5 p-5 sm:grid-cols-2"><div>{c.datos.observaciones && <><h3 className="mb-2 font-semibold text-slate-500">Observaciones</h3><p className="whitespace-pre-wrap break-words">{c.datos.observaciones}</p></>}</div>

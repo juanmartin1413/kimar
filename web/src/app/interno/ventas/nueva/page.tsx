@@ -50,7 +50,9 @@ export default function NuevaVentaPage() {
   const [cantidad, setCantidad] = useState('')
   const [precio, setPrecio] = useState('')
   const [calidadId, setCalidadId] = useState('')
+  const [confirmSale, setConfirmSale] = useState(false)
   const [showWarning, setShowWarning] = useState(false)
+  useEffect(() => { if (showWarning) document.getElementById('revision-factura')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [showWarning])
 
   // Auto-select pedido from URL query param
   useEffect(() => {
@@ -426,7 +428,15 @@ export default function NuevaVentaPage() {
         </fieldset>
         {preparingPreview && <p role="status" aria-live="polite" className="text-blue-800">Validando datos y preparando la factura…</p>}
         {error && <p role="alert" className="text-red-700">{error}</p>}
-        <Dialog open={showWarning} onOpenChange={open => { if (!saving) setShowWarning(open) }}>
+        {showWarning && !saving && <section id="revision-factura" className="space-y-4 rounded-xl border bg-white p-5">
+          <h2 className="text-xl font-semibold">Revisar y confirmar venta</h2>
+          {emitirFactura && preview ? <FacturaResumen comprobante={preview} /> : <p>Se registrará la venta sin factura, con remito.</p>}
+          <div className="sticky bottom-0 flex flex-wrap justify-end gap-3 border-t bg-white p-4">
+            <button type="button" onClick={() => setShowWarning(false)} className="rounded-lg border px-4 py-2">Volver y corregir</button>
+            <button type="button" disabled={emitirFactura && !previewActual} onClick={() => setConfirmSale(true)} className="rounded-lg bg-blue-700 px-4 py-2 text-white disabled:opacity-50">Continuar a confirmación</button>
+          </div>
+        </section>}
+        <Dialog open={confirmSale} onOpenChange={open => { if (!saving) setConfirmSale(open) }}>
           <DialogContent showCloseButton={!saving} className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
             {saving ? <div role="status" aria-live="polite" className="flex flex-col items-center gap-4 py-10 text-center">
               <Loader2 aria-hidden="true" className="h-10 w-10 animate-spin text-blue-700" />
@@ -440,11 +450,11 @@ export default function NuevaVentaPage() {
               {emitirFactura ? 'SE EMITIRÁ FACTURA A' : 'NO SE EMITIRÁ FACTURA — SOLO REMITO'}
             </p>
             {!emitirFactura && selectedCliente?.requiereFactura && <p className="text-amber-800">Este cliente tiene configurado que requiere factura. Elegiste No para esta operación.</p>}
-            {emitirFactura && preview && <FacturaResumen comprobante={preview} />}
+
             {emitirFactura && <p className="text-sm">Si ARCA no responde, la venta continúa y la emisión se reintenta automáticamente. Podés consultar su estado desde Facturación.</p>}
             {error && <p role="alert" className="text-red-700">{error}</p>}
             <div className="flex gap-3">
-              <button type="button" disabled={saving} onClick={() => setShowWarning(false)} className="rounded-lg border px-4 py-2">Volver y corregir</button>
+              <button type="button" disabled={saving} onClick={() => { setConfirmSale(false); setShowWarning(false) }} className="rounded-lg border px-4 py-2">Volver y corregir</button>
               <button type="button" disabled={saving || (emitirFactura && !previewActual)} onClick={doSave} className="rounded-lg bg-blue-700 text-white px-4 py-2 disabled:opacity-50">{saving ? 'Registrando…' : emitirFactura ? 'Confirmar venta y emitir factura' : 'Confirmar venta sin emitir factura'}</button>
             </div>
             </>}

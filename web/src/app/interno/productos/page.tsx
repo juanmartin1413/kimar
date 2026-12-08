@@ -1,5 +1,6 @@
 'use client'
 
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useState } from 'react'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -37,9 +38,9 @@ function NuevoProductoForm({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-      <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl space-y-4">
-        <h3 className="font-bold text-[oklch(0.25_0.08_240)]">Cargar producto</h3>
+    <Dialog open onOpenChange={open => { if (!open && !saving) onClose() }}>
+      <DialogContent showCloseButton={!saving} className="sm:max-w-sm space-y-4">
+        <DialogTitle>Cargar producto</DialogTitle>
         <div className="space-y-3">
           <div>
             <label className="block text-xs font-semibold text-[oklch(0.5_0.04_240)] mb-1">Nombre</label>
@@ -91,8 +92,8 @@ function NuevoProductoForm({ onClose }: { onClose: () => void }) {
             {saving ? 'Guardando…' : 'Guardar'}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 

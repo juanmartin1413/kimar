@@ -1,23 +1,19 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useListState, useListScroll } from '@/components/interno/useListState'
+import { workHref } from '@/lib/workNavigation'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
-import { Cliente } from '@/lib/types'
-import { generateId } from '@/lib/storage'
-import { today } from '@/lib/format'
-import { Plus, Search, Pencil, Trash2, User, Phone, Mail, MapPin } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import ClienteForm from '@/components/interno/ClienteForm'
+import { Plus, Search, Pencil, Trash2, User, Phone, Mail } from 'lucide-react'
 
 export default function ClientesPage() {
   const { data, deleteCliente } = useData()
   const { canManageData } = useAuth()
-  const [search, setSearch] = useState('')
-  const [vendedorFilter, setVendedorFilter] = useState('')
-  const [editing, setEditing] = useState<Cliente | null>(null)
-  const [creating, setCreating] = useState(false)
+  const router = useRouter(); useListScroll()
+  const [search, setSearch] = useListState('buscar')
+  const [vendedorFilter, setVendedorFilter] = useListState('vendedor')
 
   const activos = data.clientes.filter(c => c.activo)
   const filtered = activos.filter(c => {
@@ -39,7 +35,7 @@ export default function ClientesPage() {
         </div>
         {canManageData && (
           <button
-            onClick={() => setCreating(true)}
+            onClick={() => router.push(workHref('/interno/clientes/nuevo'))}
             className="flex items-center gap-2 bg-[oklch(0.42_0.14_240)] hover:bg-[oklch(0.52_0.14_240)] text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors"
           >
             <Plus className="w-4 h-4" /> Nuevo cliente
@@ -127,7 +123,7 @@ export default function ClientesPage() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1 justify-end">
                           <button
-                            onClick={() => setEditing(c)}
+                            onClick={() => router.push(workHref('/interno/clientes/' + c.id + '/editar'))}
                             className="p-1.5 rounded hover:bg-[oklch(0.93_0.02_240)] text-[oklch(0.5_0.04_240)] hover:text-[oklch(0.42_0.14_240)] transition-colors"
                           >
                             <Pencil className="w-4 h-4" />
@@ -149,36 +145,6 @@ export default function ClientesPage() {
         </div>
       </div>
 
-      {/* Create dialog */}
-      <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Nuevo cliente</DialogTitle>
-          </DialogHeader>
-          <ClienteForm
-            vendedores={data.vendedores}
-            onSave={() => setCreating(false)}
-            onCancel={() => setCreating(false)}
-          />
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit dialog */}
-      <Dialog open={!!editing} onOpenChange={v => { if (!v) setEditing(null) }}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Editar cliente</DialogTitle>
-          </DialogHeader>
-          {editing && (
-            <ClienteForm
-              initial={editing}
-              vendedores={data.vendedores}
-              onSave={() => setEditing(null)}
-              onCancel={() => setEditing(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

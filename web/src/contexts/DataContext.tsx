@@ -30,8 +30,8 @@ interface DataContextValue {
   resourceStates: ResourceStates
   reloadResource: (key: Resource) => Promise<void>
   refresh: () => void
-  addCliente: (c: Omit<Cliente, 'id' | 'fechaCreacion' | 'activo'>) => void
-  updateCliente: (id: string, c: Partial<Cliente>) => void
+  addCliente: (c: Omit<Cliente, 'id' | 'fechaCreacion' | 'activo'>) => Promise<void>
+  updateCliente: (id: string, c: Partial<Cliente>) => Promise<void>
   deleteCliente: (id: string) => void
   updateProductoPrecio: (id: string, precio: number) => void
   updateProducto: (id: string, p: Partial<Omit<Producto, 'id'>>) => void
@@ -51,7 +51,7 @@ interface DataContextValue {
   updateVendedor: (id: string, v: Partial<Vendedor>) => void
   addProveedor: (p: Omit<Proveedor, 'id' | 'fechaCreacion' | 'activo'>) => void
   updateProveedor: (id: string, p: Partial<Proveedor>) => void
-  addCompromisoProveedor: (c: Omit<CompromisoProveedor, 'id' | 'fechaCreacion'>) => void
+  addCompromisoProveedor: (c: Omit<CompromisoProveedor, 'id' | 'fechaCreacion'>) => Promise<void>
   updateCompromisoProveedor: (id: string, c: Partial<CompromisoProveedor>) => void
   pagarCuotaProveedor: (compromisoId: string, cuotaId: string, pago?: { montoPagado?: number; formaPagoReal?: string }) => void
   crearFormaPagoProveedor: (proveedorId: string, req: CreateFormaPagoPayload) => Promise<void>

@@ -1,13 +1,15 @@
 'use client'
 
-import { Fragment, useState } from 'react'
+import { Fragment } from 'react'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
-import { RegistrarCompraModal } from '@/components/interno/RegistrarCompraModal'
+import { useRouter } from 'next/navigation'
+import { workHref } from '@/lib/workNavigation'
+import { useListState, useListScroll } from '@/components/interno/useListState'
 import { AdjuntosCompra } from '@/components/interno/AdjuntosCompra'
 import { formatPeso, formatFecha } from '@/lib/format'
 import { AlertTriangle, Plus, ChevronDown, ChevronRight } from 'lucide-react'
@@ -15,8 +17,8 @@ import { AlertTriangle, Plus, ChevronDown, ChevronRight } from 'lucide-react'
 export default function ComprasPage() {
   const { canManageData: canManage } = useAuth()
   const { data } = useData()
-  const [modalOpen, setModalOpen] = useState(false)
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const router = useRouter(); useListScroll()
+  const [expanded, setExpanded] = useListState('expandido')
 
   if (!canManage) {
     return (
@@ -39,7 +41,7 @@ export default function ComprasPage() {
           <h1 className="text-3xl font-bold">Compras</h1>
           <p className="text-gray-600">Ingresos de mercadería y compromisos de pago generados</p>
         </div>
-        <Button onClick={() => setModalOpen(true)} className="gap-2">
+        <Button onClick={() => router.push(workHref('/interno/compras/nueva'))} className="gap-2">
           <Plus className="w-4 h-4" />
           Registrar compra
         </Button>
@@ -73,7 +75,7 @@ export default function ComprasPage() {
 
                 return (
                   <Fragment key={compra.id}>
-                    <TableRow className="cursor-pointer" onClick={() => setExpanded(isExpanded ? null : compra.id)}>
+                    <TableRow className="cursor-pointer" onClick={() => setExpanded(isExpanded ? '' : compra.id)}>
                       <TableCell>
                         {isExpanded ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
                       </TableCell>
@@ -139,7 +141,7 @@ export default function ComprasPage() {
         </Table>
       </Card>
 
-      <RegistrarCompraModal open={modalOpen} onOpenChange={setModalOpen} />
+
     </div>
   )
 }
