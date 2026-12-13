@@ -23,6 +23,30 @@ public class RecepcionPagosTests
         var pdf=Encoding.Latin1.GetString(bytes);StringAssert.Contains(pdf,"%PDF-1.4");StringAssert.Contains(pdf,"RP-00000042");StringAssert.Contains(pdf,"Vendedor");StringAssert.Contains(pdf,"ANULADA");
     }
     [TestMethod]
+    public void ConstanciaClienteExcluyeDatosInternosYConservaHoraRecepcion()
+    {
+        var recepcion = new RecepcionPago { Numero=43, ClienteNombre="Cliente de prueba", ReceptorNombre="Vendedor de prueba",
+            Monto=1000.50m, Fecha=new DateOnly(2026,12,13), Hora=new TimeOnly(14,35),
+            Creado=new DateTime(2026,12,13,20,4,0,DateTimeKind.Utc), Estado="confirmado",
+            Confirmado=new DateTime(2026,12,14,12,0,0,DateTimeKind.Utc), ConfirmadorNombre="Administrador interno",
+            Observaciones="Observacion privada de administracion" };
+        var pdf = Encoding.Latin1.GetString(RecepcionPagoPdf.Render(recepcion));
+        StringAssert.Contains(pdf, "Cliente de prueba");
+        StringAssert.Contains(pdf, "Vendedor de prueba");
+        StringAssert.Contains(pdf, "$ 1.000,50");
+        StringAssert.Contains(pdf, "13/12/2026 · 14:35");
+        Assert.IsFalse(pdf.Contains("Observacion privada"));
+        Assert.IsFalse(pdf.Contains("Administrador interno"));
+        Assert.IsFalse(pdf.Contains("REGISTRADO"));
+        Assert.IsFalse(pdf.Contains("CONFIRMADO"));
+        Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Matches(pdf, "13/12/2026").Count);
+
+        recepcion.Hora = null;
+        pdf = Encoding.Latin1.GetString(RecepcionPagoPdf.Render(recepcion));
+        StringAssert.Contains(pdf, "Hora no registrada");
+        Assert.IsFalse(pdf.Contains("17:04"));
+    }
+    [TestMethod]
     public async Task AltaIdempotenteAnticipoConfirmadoUnaVez() {
         await using var f=await Fixture.Create();var c=Controller(f.Db,f.User);var req=Req(f);
         var id=Json(await c.Crear(req)).GetProperty("id").GetGuid();Assert.AreEqual(id,Json(await c.Crear(req)).GetProperty("id").GetGuid());Assert.AreEqual(0,await f.Db.PagosCliente.CountAsync());
@@ -99,4 +123,16 @@ public class RecepcionPagosTests
         Assert.IsInstanceOfType(await receptor.Anular(id,new(" ")),typeof(BadRequestObjectResult));
         Assert.IsInstanceOfType(await receptor.Anular(id,new("Importe equivocado")),typeof(OkObjectResult));
         Assert.AreEqual("Importe equivocado",(await f.Db.RecepcionesPago.SingleAsync()).MotivoAnulacion);
+    }    [TestMethod]
+    public async Task AdministracionDescargaConstanciaAjenaSinCambiarReceptor() {
+        await using var f=await Fixture.Create(); var c=Controller(f.Db,f.User);
+        var id=Json(await c.Crear(Req(f))).GetProperty("id").GetGuid();
+        foreach(var rol in new[]{"admin","gestor"}) {
+            var result=await Controller(f.Db,Guid.NewGuid(),rol).Pdf(id);
+            Assert.IsInstanceOfType(result,typeof(FileContentResult));
+            StringAssert.Contains(Encoding.Latin1.GetString(((FileContentResult)result).FileContents),"Tester");
+        }
+        foreach(var rol in new[]{"vendedor","encargado"})
+            Assert.IsInstanceOfType(await Controller(f.Db,Guid.NewGuid(),rol).Pdf(id),typeof(NotFoundResult));
+        Assert.AreEqual(f.User,(await f.Db.RecepcionesPago.SingleAsync()).ReceptorId);
     }}

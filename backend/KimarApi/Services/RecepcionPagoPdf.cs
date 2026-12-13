@@ -9,15 +9,33 @@ public static class RecepcionPagoPdf
 {
     private static string Escape(string s) => s.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)").Replace("\r", " ").Replace("\n", " ");
     private static string Peso(decimal n) => "$ " + n.ToString("N2", CultureInfo.GetCultureInfo("es-AR"));
-    private static IEnumerable<string> Wrap(string text, int max)
+    // Standard Helvetica widths, as used by the fiscal documents. Wrap by actual
+    // available space rather than a character count (especially for long names).
+    private static decimal Width(string value, int size)
+    {
+        int[] widths = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,
+            556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,
+            667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,
+            278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+        var sum = 0;
+        foreach (var ch in value.Normalize(NormalizationForm.FormD))
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
+            sum += ch is >= ' ' and <= '~' ? widths[ch - 32] : 556;
+        }
+        return sum * size / 1000m;
+    }
+    private static IEnumerable<string> Wrap(string text, decimal maxWidth, int size)
     {
         foreach (var paragraph in text.Replace("\r", "").Split('\n'))
         {
             var rest = paragraph;
-            while (rest.Length > max)
+            while (Width(rest, size) > maxWidth)
             {
-                var cut = rest.LastIndexOf(' ', max, max);
-                if (cut < 1) cut = max;
+                var fit = 1;
+                while (fit < rest.Length && Width(rest[..(fit + 1)], size) <= maxWidth) fit++;
+                var cut = rest.LastIndexOf(' ', fit, fit);
+                if (cut < 1) cut = fit;
                 yield return rest[..cut];
                 rest = rest[cut..].TrimStart();
             }
@@ -31,8 +49,8 @@ public static class RecepcionPagoPdf
         var pages = new List<StringBuilder>();
         StringBuilder page = null!;
         var y = 0;
-        void Text(string text, int x, int atY, int size = 10, bool bold = false) =>
-            page.Append($"{navy} rg BT /F{(bold ? 2 : 1)} {size} Tf {x} {atY} Td ({Escape(text)}) Tj ET\n");
+        void Text(string text, int x, int atY, int size = 10, bool bold = false, string color = navy) =>
+            page.Append($"{color} rg BT /F{(bold ? 2 : 1)} {size} Tf {x} {atY} Td ({Escape(text)}) Tj ET\n");
         void NewPage()
         {
             page = new(); pages.Add(page);
@@ -41,32 +59,46 @@ public static class RecepcionPagoPdf
             Text("MARISCOS PREMIUM", 118, 764, 9);
             Text("RECEPCIÓN", 385, 790, 15, true);
             Text($"N° {($"RP-{recepcion.Numero:D8}")}", 385, 769);
-            Text(recepcion.Fecha.ToString("dd/MM/yyyy"), 385, 752);
+            Text("CONSTANCIA DE PAGO", 385, 752, 8);
             page.Append($"{gold} rg 36 731 523 3 re f\n");
             y = 710;
         }
         void Ensure(int height) { if (y - height < 70) NewPage(); }
-        void Lines(string text, bool bold = false)
+        void Lines(string text, bool bold = false, int size = 11)
         {
-            foreach (var line in Wrap(text, 51)) { Ensure(15); Text(line, 44, y, 10, bold); y -= 15; }
+            foreach (var line in Wrap(text, bold ? 465 : 499, size)) { Ensure(17); Text(line, 48, y, size, bold); y -= 17; }
+        }
+        void Field(string label, string value)
+        {
+            Ensure(60);
+            Text(label, 48, y, 8, true, "0.35 0.4 0.4"); y -= 20;
+            Lines(value); y -= 18;
         }
         NewPage();
-        Lines("CONSTANCIA DE RECEPCIÓN DE PAGO", true); y -= 20;
-        Lines("CLIENTE: " + recepcion.ClienteNombre, true);
-        Lines("RECIBIDO POR: " + recepcion.ReceptorNombre, true);
-        Lines("IMPORTE: " + Peso(recepcion.Monto), true);
-        Lines("MEDIO: " + recepcion.FormaPago);
-        Lines("RECEPCIÓN: " + recepcion.Fecha.ToString("dd/MM/yyyy") + " " + (recepcion.Hora?.ToString("HH:mm") ?? "(hora no registrada)"));
-        Lines("REGISTRADO: " + recepcion.Creado.AddHours(-3).ToString("dd/MM/yyyy HH:mm") + " (Argentina)");
-        y -= 20;
-        Lines("ESTADO: " + (recepcion.Estado == "pendiente" ? "RECIBIDO" : recepcion.Estado.ToUpperInvariant()), true);
-        if (recepcion.Confirmado.HasValue) Lines("Confirmado por: " + recepcion.ConfirmadorNombre + " - " + recepcion.Confirmado.Value.AddHours(-3).ToString("dd/MM/yyyy HH:mm"));
-        if (recepcion.Estado == "anulado") Lines("ANULADA: " + recepcion.MotivoAnulacion, true);
-        if (!string.IsNullOrWhiteSpace(recepcion.Observaciones)) Lines("Observaciones: " + recepcion.Observaciones);
-        y -= 30;
-        Lines("Esta constancia documenta la recepción del importe indicado.");
-        Lines("La confirmación administrativa se registra por separado.");
-        Lines("No acredita la cancelación total de la cuenta del cliente.");
+        y = 700;
+        Lines("CONSTANCIA DE RECEPCIÓN DE PAGO", true, 13); y -= 16;
+        if (recepcion.Estado == "anulado")
+        {
+            page.Append($"0.99 0.93 0.93 rg 36 {y - 33} 523 44 re f\n");
+            Text("ANULADA · SIN VALIDEZ COMO CONSTANCIA DE PAGO", 48, y - 7, 10, true, "0.65 0.12 0.12");
+            y -= 57;
+        }
+        page.Append($"0.95 0.96 0.96 rg 36 {y - 84} 523 98 re f\n{gold} rg 36 {y - 84} 3 98 re f\n");
+        Text("IMPORTE RECIBIDO", 48, y - 5, 9, true);
+        Text(Peso(recepcion.Monto), 48, y - 40, 26, true);
+        var medio = recepcion.FormaPago switch { "efectivo" => "Efectivo", "cheque" => "Cheque", "transferencia" => "Transferencia", _ => recepcion.FormaPago };
+        Text("Medio de pago: " + medio, 48, y - 64);
+        y -= 117;
+        Field("CLIENTE", recepcion.ClienteNombre);
+        Field("RECIBIDO POR", recepcion.ReceptorNombre);
+        Field("FECHA Y HORA (APROXIMADA) DE RECEPCIÓN", recepcion.Fecha.ToString("dd/MM/yyyy") +
+            (recepcion.Hora.HasValue ? " · " + recepcion.Hora.Value.ToString("HH:mm") + " h" : " · Hora no registrada"));
+        Ensure(100);
+        page.Append($"{gold} RG 0.6 w 36 {y} m 559 {y} l S\n");
+        y -= 24;
+        Lines("ALCANCE DE ESTA CONSTANCIA", true, 8); y -= 3;
+        Lines("Esta constancia acredita la recepción del importe indicado por la persona identificada. " +
+            "No implica la cancelación total de la cuenta del cliente ni reemplaza la factura correspondiente.", size: 10);
         using var logo = typeof(RecepcionPagoPdf).Assembly.GetManifestResourceStream("KimarApi.Assets.kimar-logo.jpg")!;
         using var buffer = new MemoryStream(); logo.CopyTo(buffer);
         var hex = Convert.ToHexString(buffer.ToArray()) + ">";

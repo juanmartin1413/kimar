@@ -109,7 +109,7 @@ public class RecepcionesPagoController(KimarDbContext db) : ControllerBase
     }
 
     [HttpGet("{id:guid}/pdf")]
-    public async Task<IActionResult> Pdf(Guid id) { var r = await db.RecepcionesPago.SingleOrDefaultAsync(r => r.Id == id && r.ReceptorId == UsuarioId); return r == null ? NotFound() : File(RecepcionPagoPdf.Render(r), "application/pdf", $"Kimar-RP-{r.Numero:D8}.pdf"); }
+    public async Task<IActionResult> Pdf(Guid id) { var r = await Consulta.SingleOrDefaultAsync(r => r.Id == id); return r == null ? NotFound() : File(RecepcionPagoPdf.Render(r), "application/pdf", $"Kimar-RP-{r.Numero:D8}.pdf"); }
 
     [HttpPost("{id:guid}/previsualizar"), Authorize(Roles = Roles.Gestion)]
     public async Task<IActionResult> Preview(Guid id) {
