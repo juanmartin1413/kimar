@@ -2,6 +2,7 @@
 /entregables/
 
 # Configuracion temporal de Docker para pruebas locales
+/.docker/
 /.docker-test/
 
 # Configuracion y estado locales de Claude; conservar comandos y agentes compartidos

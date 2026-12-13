@@ -73,6 +73,40 @@ public class RecepcionPagosTests
         Assert.AreEqual(1,await f.Db.PagosCliente.CountAsync());Assert.AreEqual(2,await f.Db.ImputacionesPago.CountAsync());Assert.AreEqual(79m,pago.Monto-pago.Imputaciones.Sum(i=>i.Monto));Assert.AreEqual("pagado",f.Venta.Estado);
     }
     [TestMethod]
+    public async Task DistribucionDePagoRecibidoPriorizaDeudaAntiguaConIgualVencimiento()
+    {
+        await using var f = await Fixture.Create();
+        var recepciones = Controller(f.Db, f.User);
+        var recepcionId = Json(await recepciones.Crear(Req(f, 850))).GetProperty("id").GetGuid();
+        await recepciones.Confirmar(recepcionId, new());
+        var pago = await f.Db.PagosCliente.SingleAsync();
+        var antigua = new Cobranza {
+            Id = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"), ClienteId = f.Cliente.Id, VentaId = f.Venta.Id,
+            Fecha = new(2026, 12, 11), FechaCreacion = new(2026, 12, 11, 10, 0, 0, DateTimeKind.Utc), Monto = 750
+        };
+        var reciente = new Cobranza {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000001"), ClienteId = f.Cliente.Id,
+            Venta = new Venta { ClienteId = f.Cliente.Id, VendedorId = f.Venta.VendedorId,
+                FechaEntrega = antigua.Fecha, Total = 89749.50m, NroFactura = "00001-00000013" },
+            Fecha = antigua.Fecha, FechaCreacion = antigua.FechaCreacion.AddHours(1), Monto = 89749.50m
+        };
+        f.Venta.Total = 750; f.Venta.NroFactura = "00001-00000012";
+        f.Db.AddRange(reciente, antigua); await f.Db.SaveChangesAsync();
+        var saldos = Como(new SaldosClienteController(f.Db, new VentaService(f.Db, new StockService(f.Db))), f.User);
+        var preview = Json(await saldos.Preview(pago.Id));
+        var filas = preview.GetProperty("deudas").EnumerateArray().ToArray();
+        CollectionAssert.AreEqual(new[] { antigua.Id, reciente.Id }, filas.Select(d => d.GetProperty("cobranzaId").GetGuid()).ToArray());
+        CollectionAssert.AreEqual(new[] { 750m, 100m }, filas.Select(d => d.GetProperty("aplicar").GetDecimal()).ToArray());
+        Assert.AreEqual("00001-00000012", filas[0].GetProperty("nroFactura").GetString());
+        await saldos.Aplicar(pago.Id, new(Guid.NewGuid(), preview.GetProperty("version").GetString()!,
+            filas.Select(d => new AplicacionPagoRequest(d.GetProperty("cobranzaId").GetGuid(), d.GetProperty("aplicar").GetDecimal())).ToList()));
+        Assert.AreEqual(0m, CobranzaRules.Saldo(antigua));
+        Assert.AreEqual(89649.50m, CobranzaRules.Saldo(reciente));
+        Assert.AreEqual(1, await f.Db.PagosCliente.CountAsync());
+        Assert.AreEqual(850m, await f.Db.ImputacionesPago.SumAsync(i => i.Monto));
+    }
+
+    [TestMethod]
     public async Task ConfirmacionConcurrenteNoDuplicaPago() {
         await using var f=await Fixture.Create();var c=Controller(f.Db,f.User);var id=Json(await c.Crear(Req(f))).GetProperty("id").GetGuid();var p=Json(await c.Preview(id));var req=new ConfirmarRecepcion(p.GetProperty("version").GetString()!,[]);
         async Task<IActionResult> Run(){await using var db=new KimarDbContext(f.Options);return await Controller(db,f.User).Confirmar(id,req);}

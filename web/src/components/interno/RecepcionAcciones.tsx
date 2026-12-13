@@ -29,7 +29,7 @@ export function RecepcionAcciones({ busy, documentos, confirmar, anular, onDetal
     </div>
     {(confirmar || anular) && <div className="flex gap-2 border-t border-slate-100 pt-2">
       {confirmar && <button type="button" disabled={busy} onClick={onConfirmar} className={control+' flex-1 bg-[#0F3460] text-white shadow-sm hover:bg-[#164a80]'}><Check className="h-4 w-4" aria-hidden="true"/>Confirmar ingreso</button>}
-      {anular && <button type="button" disabled={busy} onClick={onAnular} title="Anular" aria-label="Anular" className={control+' ml-auto w-11 shrink-0 border border-transparent text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-700 focus-visible:ring-red-600'}><X className="h-4 w-4" aria-hidden="true"/></button>}
+      {anular && <button type="button" disabled={busy} onClick={onAnular} title="Anular pago" className={control+' shrink-0 border border-red-200 bg-red-50 text-red-700 hover:border-red-300 hover:bg-red-100 focus-visible:ring-red-600'}><X className="h-4 w-4" aria-hidden="true"/><span>Anular</span></button>}
     </div>}
   </div>
 }

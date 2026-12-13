@@ -38,6 +38,24 @@ public class CobranzasTests
     }
 
     [TestMethod]
+    public void MismoVencimientoPriorizaAntiguedadAntesDelIdentificador()
+    {
+        var antigua = new Cobranza {
+            Id = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"),
+            Fecha = new(2026, 12, 11), FechaCreacion = new(2026, 12, 11, 10, 0, 0, DateTimeKind.Utc), Monto = 750
+        };
+        var reciente = new Cobranza {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            Fecha = antigua.Fecha, FechaCreacion = antigua.FechaCreacion.AddHours(1), Monto = 89749.50m
+        };
+        foreach (var deudas in new[] { new[] { reciente, antigua }, new[] { antigua, reciente } }) {
+            var propuesta = CobranzaRules.Proponer(deudas, 850, null);
+            CollectionAssert.AreEqual(new[] { antigua.Id, reciente.Id }, propuesta.Select(p => p.CobranzaId).ToArray());
+            CollectionAssert.AreEqual(new[] { 750m, 100m }, propuesta.Select(p => p.Aplicar).ToArray());
+        }
+    }
+
+    [TestMethod]
     public void ValidaDistribucionManualYRechazaExcesos()
     {
         var deudas = Deudas();

@@ -37,7 +37,7 @@ public class SaldosClienteController(KimarDbContext db, VentaService ventas) : C
         var p = await db.PagosCliente.Include(p => p.Imputaciones).SingleOrDefaultAsync(p => p.Id == id);
         if (p == null) return NotFound();
         var disponible = p.Monto - p.Imputaciones.Sum(i => i.Monto); var restante = disponible; var deudas = await Deudas(p.ClienteId);
-        var filas = deudas.Where(c => CobranzaRules.Saldo(c) > 0).OrderBy(c => c.Fecha).ThenBy(c => c.Id).Select(c => { var saldo = CobranzaRules.Saldo(c); var aplicar = Math.Min(restante, saldo); restante -= aplicar; return new DeudaPagoDto(c.Id, c.VentaId, c.Venta?.NroRemito, c.Fecha, saldo, aplicar, c.Venta?.NroFactura); }).ToList();
+        var filas = CobranzaRules.OrdenarPendientes(deudas).Select(c => { var saldo = CobranzaRules.Saldo(c); var aplicar = Math.Min(restante, saldo); restante -= aplicar; return new DeudaPagoDto(c.Id, c.VentaId, c.Venta?.NroRemito, c.Fecha, saldo, aplicar, c.Venta?.NroFactura); }).ToList();
         return Ok(new { version = Version(deudas, disponible), disponible, deudas = filas });
     }
     [HttpPost("{id:guid}/aplicar"), Authorize(Roles = Roles.Gestion)]

@@ -15,11 +15,15 @@ public static class CobranzaRules
 {
     public static decimal Saldo(Cobranza c) => c.Estado == "cancelado" ? 0 : c.Monto - c.Imputaciones.Sum(i => i.Monto);
 
+    // A igual vencimiento, la deuda creada primero se cobra primero; el ID solo desempata fechas idénticas.
+    public static IOrderedEnumerable<Cobranza> OrdenarPendientes(IEnumerable<Cobranza> compromisos, Guid? prioridad = null) =>
+        compromisos.Where(c => Saldo(c) > 0).OrderBy(c => c.Id == prioridad ? 0 : 1)
+            .ThenBy(c => c.Fecha).ThenBy(c => c.FechaCreacion).ThenBy(c => c.Id);
+
     public static List<DeudaPagoDto> Proponer(IEnumerable<Cobranza> compromisos, decimal monto, Guid? prioridad)
     {
         if (monto <= 0 || monto != FiscalRules.Money(monto)) throw new FiscalException("Ingresá un importe positivo con hasta dos decimales.");
-        var deudas = compromisos.Where(c => Saldo(c) > 0).OrderBy(c => c.Id == prioridad ? 0 : 1)
-            .ThenBy(c => c.Fecha).ThenBy(c => c.FechaCreacion).ThenBy(c => c.Id).ToList();
+        var deudas = OrdenarPendientes(compromisos, prioridad).ToList();
         if (prioridad.HasValue && !deudas.Any(c => c.Id == prioridad)) throw new FiscalException("La cobranza seleccionada ya no tiene saldo disponible.");
         if (monto > deudas.Sum(Saldo)) throw new FiscalException("El monto supera la deuda disponible del cliente.");
         return deudas.Select(c => {
