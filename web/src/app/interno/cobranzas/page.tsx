@@ -1,5 +1,6 @@
 'use client'
 
+import { SaldosCliente } from '@/components/interno/SaldosCliente'
 import { useRouter } from 'next/navigation'
 import { workHref } from '@/lib/workNavigation'
 import { useListState, useListScroll } from '@/components/interno/useListState'
@@ -25,6 +26,7 @@ export default function CobranzasPage() {
   const historial = pagos.filter(p => (!cliente || p.clienteId === cliente) && (!forma || p.formaPago === forma))
   const button = 'rounded-lg border px-4 py-2 text-sm'
   return <div className="space-y-5">
+    {canManageData && <SaldosCliente />}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-bold">Cobranzas</h1><p className="text-sm text-gray-600">Compromisos y pagos recibidos</p></div>
       <p className="rounded-lg bg-amber-50 border border-amber-200 p-3">Pendiente a cobrar: <strong>{dinero(pendientes.reduce((n,c) => n + c.monto, 0))}</strong></p>

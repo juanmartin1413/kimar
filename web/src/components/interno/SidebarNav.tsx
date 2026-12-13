@@ -20,6 +20,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
+  { href: '/interno/recepcion-pagos', label: 'Recepción de pagos', icon: Wallet, roles: ['admin', 'gestor', 'vendedor', 'encargado'] },
   { href: '/interno/trazabilidad', label: 'Trazabilidad', icon: ClipboardList, roles: ['admin', 'gestor'] },
   { href: '/interno/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin'] },
   { href: '/interno/clientes', label: 'Clientes', icon: Users, roles: ['admin', 'gestor', 'vendedor', 'encargado'] },

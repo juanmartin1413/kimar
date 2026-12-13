@@ -22,6 +22,8 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     public DbSet<ItemPedido> ItemsPedido => Set<ItemPedido>();
     public DbSet<Venta> Ventas => Set<Venta>();
     public DbSet<ItemVenta> ItemsVenta => Set<ItemVenta>();
+    public DbSet<AplicacionSaldo> AplicacionesSaldo => Set<AplicacionSaldo>();
+    public DbSet<RecepcionPago> RecepcionesPago => Set<RecepcionPago>();
     public DbSet<PagoCliente> PagosCliente => Set<PagoCliente>();
     public DbSet<ImputacionPago> ImputacionesPago => Set<ImputacionPago>();
     public DbSet<Cobranza> Cobranzas => Set<Cobranza>();
@@ -44,6 +46,13 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
+        model.Entity<RecepcionPago>().HasIndex(r => r.Numero).IsUnique();
+        model.Entity<RecepcionPago>().HasIndex(r => r.OperacionId).IsUnique();
+        model.Entity<RecepcionPago>().HasIndex(r => r.PagoId).IsUnique();
+        model.Entity<RecepcionPago>().HasIndex(r => new { r.ReceptorId, r.Estado, r.Fecha });
+        model.Entity<RecepcionPago>().HasOne<Cliente>().WithMany().HasForeignKey(r => r.ClienteId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RecepcionPago>().HasOne<Usuario>().WithMany().HasForeignKey(r => r.ReceptorId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RecepcionPago>().HasOne<PagoCliente>().WithMany().HasForeignKey(r => r.PagoId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ConfiguracionFiscal>().Property(c => c.Id).ValueGeneratedNever();
         model.Entity<ConfiguracionFiscal>().ToTable(t => t.HasCheckConstraint("CK_ConfiguracionFiscal_Unica", "\"Id\" = 1"));
         model.Entity<Cliente>().Property(c => c.DiasPlazoPago).HasDefaultValue(15).ValueGeneratedNever();
@@ -52,7 +61,9 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
         model.Entity<PagoCliente>().HasOne<Usuario>().WithMany().HasForeignKey(p => p.UsuarioId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ImputacionPago>().HasOne(i => i.Pago).WithMany(p => p.Imputaciones).HasForeignKey(i => i.PagoId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ImputacionPago>().HasOne(i => i.Cobranza).WithMany(c => c.Imputaciones).HasForeignKey(i => i.CobranzaId).OnDelete(DeleteBehavior.Restrict);
-        model.Entity<ImputacionPago>().HasIndex(i => new { i.PagoId, i.CobranzaId }).IsUnique();
+        model.Entity<ImputacionPago>().HasIndex(i => new { i.PagoId, i.CobranzaId });
+        model.Entity<ImputacionPago>().HasOne<AplicacionSaldo>().WithMany().HasForeignKey(i => i.AplicacionSaldoId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<AplicacionSaldo>().HasOne<PagoCliente>().WithMany().HasForeignKey(i => i.PagoId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Venta>().HasIndex(v => v.OperacionId).IsUnique();
         model.Entity<ComisionDocumento>().HasIndex(d => d.Numero).IsUnique();
         model.Entity<ComisionDocumento>().HasIndex(d => d.OperacionId).IsUnique();
@@ -81,7 +92,7 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
 
         // StockPorProducto: antes 1 fila por producto (unique en ProductoId). Ahora puede haber
         // varias filas por producto cuando tiene variantes de Calidad. Postgres no colapsa NULLs
-        // en un índice único compuesto, así que se modela con dos índices únicos parciales:
+        // en un Ã­ndice Ãºnico compuesto, asÃ­ que se modela con dos Ã­ndices Ãºnicos parciales:
         // - a lo sumo 1 fila "sin calidad" (CalidadId IS NULL) por producto (comportamiento de siempre)
         // - a lo sumo 1 fila por (producto, calidad) cuando CalidadId no es null
         model.Entity<StockPorProducto>()
@@ -99,23 +110,23 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
         model.Entity<Calidad>().HasIndex(c => new { c.ProductoId, c.Nombre }).IsUnique();
         model.Entity<Calidad>().HasIndex(c => c.ProductoId);
 
-        // FormaPagoProveedor: a lo sumo una versión vigente (FechaHasta IS NULL) por proveedor.
-        // Cambiar la condición pactada es siempre "cerrar la vigente + crear una nueva", nunca un
-        // update in-place, para que las Compras viejas sigan apuntando a la versión que usaron.
+        // FormaPagoProveedor: a lo sumo una versiÃ³n vigente (FechaHasta IS NULL) por proveedor.
+        // Cambiar la condiciÃ³n pactada es siempre "cerrar la vigente + crear una nueva", nunca un
+        // update in-place, para que las Compras viejas sigan apuntando a la versiÃ³n que usaron.
         model.Entity<FormaPagoProveedor>()
             .HasIndex(f => f.ProveedorId)
             .HasDatabaseName("IX_FormaPagoProveedor_ProveedorId_Vigente")
             .HasFilter("\"FechaHasta\" IS NULL")
             .IsUnique();
 
-        // A lo sumo un compromiso de pago por compra (los compromisos manuales, sin Compra, no tienen este límite)
+        // A lo sumo un compromiso de pago por compra (los compromisos manuales, sin Compra, no tienen este lÃ­mite)
         model.Entity<CompromisoProv>().HasIndex(c => c.CompraId).IsUnique();
 
         model.Entity<Compra>().HasIndex(c => new { c.ProveedorId, c.FechaRecepcion });
 
         model.Entity<Adjunto>().HasIndex(a => new { a.EntidadTipo, a.EntidadId });
 
-        // Fila única (Id = 1) que lleva el correlativo del remito digital
+        // Fila Ãºnica (Id = 1) que lleva el correlativo del remito digital
         model.Entity<ContadorRemito>().HasData(new ContadorRemito { Id = 1, Ultimo = 0 });
 
         // Performance indexes
@@ -123,7 +134,7 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
         model.Entity<Pedido>().HasIndex(p => new { p.ClienteId, p.VendedorId });
         model.Entity<Pedido>().HasIndex(p => p.Estado);
         model.Entity<Venta>().HasIndex(v => new { v.ClienteId, v.Estado });
-        model.Entity<Venta>().HasIndex(v => v.FechaEntrega);                        // preparación y entregas filtran por fecha
+        model.Entity<Venta>().HasIndex(v => v.FechaEntrega);                        // preparaciÃ³n y entregas filtran por fecha
         model.Entity<Venta>().HasIndex(v => new { v.EstadoEntrega, v.RepartidorId }); // "mis pedidos" del repartidor
         model.Entity<Cobranza>().HasIndex(c => new { c.VentaId, c.Estado });
         model.Entity<MovimientoStock>().HasIndex(m => new { m.ProductoId, m.Fecha });

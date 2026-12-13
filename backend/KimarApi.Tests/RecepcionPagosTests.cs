@@ -1,0 +1,62 @@
+﻿using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using KimarApi.Controllers;
+using KimarApi.Data;
+using KimarApi.Models.Entities;
+using KimarApi.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+namespace KimarApi.Tests;
+[TestClass]
+public class RecepcionPagosTests
+{
+    private static T Como<T>(T c, Guid user, string rol = "admin") where T:ControllerBase { c.ControllerContext = new() { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier,user.ToString()),new Claim("rol",rol),new Claim(ClaimTypes.Role,rol)],"test")) } }; return c; }
+    private static RecepcionesPagoController Controller(KimarDbContext db, Guid user, string rol="admin") => Como(new RecepcionesPagoController(db,new VentaService(db,new StockService(db))),user,rol);
+    private static JsonElement Json(IActionResult r) => JsonSerializer.SerializeToElement(((OkObjectResult)r).Value,new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    private static NuevaRecepcion Req(Fixture f, decimal monto=200) => new(Guid.NewGuid(),f.Cliente.Id,ComisionService.Hoy,monto,"efectivo",null,null);
+    [TestMethod]
+    public void ConstanciaIncluyeIdentidadImporteYAnulacion() {
+        var bytes=RecepcionPagoPdf.Render(new RecepcionPago { Numero=42,ClienteNombre="Cliente",ReceptorNombre="Vendedor",Monto=200,Fecha=ComisionService.Hoy,Estado="anulado",MotivoAnulacion="Error de carga" });
+        var pdf=Encoding.Latin1.GetString(bytes);StringAssert.Contains(pdf,"%PDF-1.4");StringAssert.Contains(pdf,"RP-00000042");StringAssert.Contains(pdf,"Vendedor");StringAssert.Contains(pdf,"ANULADA");
+    }
+    [TestMethod]
+    public async Task AltaIdempotenteAnticipoConfirmadoUnaVez() {
+        await using var f=await Fixture.Create();var c=Controller(f.Db,f.User);var req=Req(f);
+        var id=Json(await c.Crear(req)).GetProperty("id").GetGuid();Assert.AreEqual(id,Json(await c.Crear(req)).GetProperty("id").GetGuid());Assert.AreEqual(0,await f.Db.PagosCliente.CountAsync());
+        Assert.IsInstanceOfType(await c.Crear(req with {Monto=201}),typeof(ConflictObjectResult));
+        var preview=Json(await c.Preview(id));var confirm=new ConfirmarRecepcion(preview.GetProperty("version").GetString()!,[]);
+        await c.Confirmar(id,confirm);await c.Confirmar(id,confirm);
+        Assert.AreEqual(1,await f.Db.PagosCliente.CountAsync());Assert.AreEqual(200m,(await f.Db.PagosCliente.SingleAsync()).Monto);Assert.AreEqual("confirmado",(await f.Db.RecepcionesPago.SingleAsync()).Estado);
+        Assert.IsInstanceOfType(await c.Anular(id,new("Error")),typeof(ConflictObjectResult));
+    }
+    [TestMethod]
+    public async Task PropiedadCarteraYAnulacion() {
+        await using var f=await Fixture.Create();var c=Controller(f.Db,f.User,"vendedor");Assert.IsInstanceOfType(await c.Crear(Req(f)),typeof(ForbidResult));
+        f.Venta.Vendedor.UsuarioId=f.User;f.Cliente.VendedorId=f.Venta.VendedorId;await f.Db.SaveChangesAsync();
+        var id=Json(await c.Crear(Req(f))).GetProperty("id").GetGuid();var otro=Controller(f.Db,Guid.NewGuid(),"vendedor");Assert.IsInstanceOfType(await otro.Detalle(id),typeof(NotFoundResult));Assert.IsInstanceOfType(await otro.Pdf(id),typeof(NotFoundResult));
+        f.Cliente.VendedorId=null;await f.Db.SaveChangesAsync();Assert.IsInstanceOfType(await c.Detalle(id),typeof(OkObjectResult));
+        var admin=Controller(f.Db,f.User);await admin.Anular(id,new("Cliente incorrecto"));Assert.IsInstanceOfType(await admin.Confirmar(id,new("",[])),typeof(ConflictObjectResult));Assert.AreEqual(0,await f.Db.PagosCliente.CountAsync());
+    }
+    [TestMethod]
+    public async Task AnticipoSeAplicaSinNuevoIngresoYPermiteAplicacionesSucesivas() {
+        await using var f=await Fixture.Create();var c=Controller(f.Db,f.User);var id=Json(await c.Crear(Req(f))).GetProperty("id").GetGuid();var preview=Json(await c.Preview(id));await c.Confirmar(id,new(preview.GetProperty("version").GetString()!,[]));
+        var pago=await f.Db.PagosCliente.SingleAsync();var deuda=new Cobranza { ClienteId=f.Cliente.Id,VentaId=f.Venta.Id,Monto=121,Fecha=ComisionService.Hoy };f.Db.Add(deuda);await f.Db.SaveChangesAsync();
+        var saldos=Como(new SaldosClienteController(f.Db,new VentaService(f.Db,new StockService(f.Db))),f.User);
+        foreach(var importe in new[]{50m,71m}) {var p=Json(await saldos.Preview(pago.Id));var req=new AplicarSaldoRequest(Guid.NewGuid(),p.GetProperty("version").GetString()!,[new(deuda.Id,importe)]);await saldos.Aplicar(pago.Id,req);await saldos.Aplicar(pago.Id,req);}
+        Assert.AreEqual(1,await f.Db.PagosCliente.CountAsync());Assert.AreEqual(2,await f.Db.ImputacionesPago.CountAsync());Assert.AreEqual(79m,pago.Monto-pago.Imputaciones.Sum(i=>i.Monto));Assert.AreEqual("pagado",f.Venta.Estado);
+    }
+    [TestMethod]
+    public async Task ConfirmacionConcurrenteNoDuplicaPago() {
+        await using var f=await Fixture.Create();var c=Controller(f.Db,f.User);var id=Json(await c.Crear(Req(f))).GetProperty("id").GetGuid();var p=Json(await c.Preview(id));var req=new ConfirmarRecepcion(p.GetProperty("version").GetString()!,[]);
+        async Task<IActionResult> Run(){await using var db=new KimarDbContext(f.Options);return await Controller(db,f.User).Confirmar(id,req);}
+        var results=await Task.WhenAll(Run(),Run());Assert.IsTrue(results.All(r=>r is OkObjectResult));Assert.AreEqual(1,await f.Db.PagosCliente.CountAsync());
+    }
+    [TestMethod]
+    public async Task TotalesAbarcanTodasLasPaginas() {
+        await using var f=await Fixture.Create();var c=Controller(f.Db,f.User);for(var i=0;i<31;i++)await c.Crear(Req(f,10));
+        var p=Json(await c.Listar());Assert.AreEqual(31,p.GetProperty("total").GetInt32());Assert.AreEqual(30,p.GetProperty("items").GetArrayLength());Assert.AreEqual(310m,p.GetProperty("importe").GetDecimal());
+    }
+}

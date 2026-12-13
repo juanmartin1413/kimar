@@ -38,7 +38,12 @@ public class TrazabilidadController(KimarDbContext db) : ControllerBase
                 Estado = x.Estado, Referencia = null, Importe = (decimal?)x.Total });
         var pagos = db.PagosCliente.AsNoTracking().Where(x => x.ClienteId == clienteId).Select(x => new EventoTrazabilidad {
             Id = x.Id, Tipo = "pago", Fecha = x.Fecha, Registro = x.FechaCreacion, Estado = "registrado", Referencia = x.FormaPago, Importe = (decimal?)x.Monto });
-        return pedidos.Concat(altas).Concat(listos).Concat(entregas).Concat(fiscales).Concat(pagos);
+        var recepciones = db.RecepcionesPago.AsNoTracking().Where(r => r.ClienteId == clienteId);
+        var recibidos = recepciones.Select(r => new EventoTrazabilidad { Id = r.Id, Tipo = "recepcion", Fecha = r.Fecha, Registro = r.Creado, Estado = r.Estado, Referencia = r.ReceptorNombre, Importe = r.Monto });
+        var confirmados = recepciones.Where(r => r.Confirmado != null).Select(r => new EventoTrazabilidad { Id = r.Id, Tipo = "confirmacion", Fecha = DateOnly.FromDateTime(r.Confirmado!.Value.AddHours(-3)), Registro = r.Confirmado.Value, Estado = "confirmado", Referencia = r.ConfirmadorNombre, Importe = r.Monto });
+        var anulados = recepciones.Where(r => r.Anulado != null).Select(r => new EventoTrazabilidad { Id = r.Id, Tipo = "anulacion_recepcion", Fecha = DateOnly.FromDateTime(r.Anulado!.Value.AddHours(-3)), Registro = r.Anulado.Value, Estado = "anulado", Referencia = r.AnuladorNombre, Importe = r.Monto });
+        var aplicaciones = db.AplicacionesSaldo.Where(a => db.PagosCliente.Any(p => p.Id == a.PagoId && p.ClienteId == clienteId)).Select(a => new EventoTrazabilidad { Id = a.Id, Tipo = "aplicacion_saldo", Fecha = DateOnly.FromDateTime(a.Creado.AddHours(-3)), Registro = a.Creado, Estado = "aplicado", Referencia = null, Importe = (decimal?)a.Monto });
+        return pedidos.Concat(altas).Concat(listos).Concat(entregas).Concat(fiscales).Concat(pagos).Concat(recibidos).Concat(confirmados).Concat(anulados).Concat(aplicaciones);
     }
 
     [HttpGet]
@@ -102,6 +107,10 @@ public class TrazabilidadController(KimarDbContext db) : ControllerBase
             ventaIds = p.Imputaciones.Where(x => x.Cobranza.VentaId != null).Select(x => x.Cobranza.VentaId!.Value).Distinct().ToList();
             detalle = new { p.Observaciones, p.FormaPago, imputaciones = p.Imputaciones.Select(i => new { i.Cobranza.VentaId, i.Monto, nroRemito = i.Cobranza.Venta?.NroRemito }) };
         }
+        if (tipo is "recepcion" or "confirmacion" or "anulacion_recepcion") {
+            detalle = await db.RecepcionesPago.Where(r => r.Id == id && r.ClienteId == clienteId).Select(r => new { r.Numero, r.ReceptorNombre, r.ConfirmadorNombre, r.AnuladorNombre, r.Observaciones, r.MotivoAnulacion, r.PagoId }).SingleAsync();
+        }
+        if (tipo == "aplicacion_saldo") detalle = await db.AplicacionesSaldo.Where(a => a.Id == id).Select(a => new { a.PagoId, a.Monto, a.Creado, usuario = db.Usuarios.Where(u => u.Id == a.UsuarioId).Select(u => u.Nombre).FirstOrDefault(), imputaciones = db.ImputacionesPago.Where(i => i.AplicacionSaldoId == a.Id).Select(i => new { i.CobranzaId, i.Monto }).ToList() }).SingleAsync();
         if (ventaId.HasValue) ventaIds.Add(ventaId.Value);
         // Cada relación se consulta por cliente para no mezclar operaciones ajenas.
         var pedidos = await db.Ventas.AsNoTracking().Where(x => x.ClienteId == clienteId && ventaIds.Contains(x.Id) && x.PedidoId != null).Select(x => x.PedidoId!.Value).ToListAsync();

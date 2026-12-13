@@ -167,3 +167,14 @@ Funcionalidades:
 - Crear nuevo usuario (nombre, email, rol, contraseña)
 - Cambiar contraseña de cualquier usuario
 - Activar/desactivar usuarios
+## Recepción de pagos
+
+El módulo permite a admin, gestor, vendedor y encargado registrar recepciones vinculadas al usuario autenticado. Vendedores eligen clientes de su cartera; encargado y gestión pueden elegir cualquier cliente. Vendedor y encargado consultan sus propias recepciones; administración consulta todas.
+
+Las recepciones pendientes no afectan deuda ni comisiones. Admin/gestor confirma individualmente la recepción, incluso propia, aplicando a deudas y dejando el excedente a favor. Puede vincular una cobranza previa coincidente. Solo administración anula pendientes con motivo. Confirmadas y anuladas permanecen en historial; no se editan ni eliminan.
+
+La constancia RP tiene numeración única, datos originales y PDF con marca Kimar. Solo el receptor puede descargarla o compartirla. Las fotos se guardan junto a la recepción en PostgreSQL para garantizar atomicidad del alta y evitar archivos huérfanos; tienen acceso autenticado y límite de 8 MB. Esto difiere del almacenamiento en disco utilizado por otros adjuntos.
+
+Cobranzas permite aplicar anticipos manualmente. Las aplicaciones tienen identidad de operación, usuario y fecha; no generan otro ingreso. Los indicadores de caja usan pagos completos por fecha de ingreso y las comisiones usan fecha de aplicación. Las recepciones y aplicaciones aparecen en Trazabilidad.
+
+Migraciones: RecepcionPagos y AplicacionesSaldoCliente. Se conservan fechas históricas cuando no existe fecha explícita de ingreso/aplicación. Las pruebas de integración requieren KIMAR_TEST_DB apuntando a PostgreSQL aislado; cada fixture crea su propia base.

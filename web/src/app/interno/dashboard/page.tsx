@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import { useApiQuery } from '@/components/interno/QueryState'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { homePorRol } from '@/lib/permisos'
@@ -325,6 +326,7 @@ function VentasTab() {
 
 // ========== COBRANZAS TAB ==========
 function CobranzasTab() {
+  const ingresos = useApiQuery<{fecha:string;monto:number}[]>('/api/saldos-cliente/ingresos')
   const { data } = useData()
   const todayStr = today()
 
@@ -337,8 +339,8 @@ function CobranzasTab() {
   const weekAgo = new Date()
   weekAgo.setDate(weekAgo.getDate() - 7)
   const weekAgoStr = weekAgo.toISOString().split('T')[0]
-  const cobradoSemana = data.cobranzas
-    .filter(c => c.estado === 'cobrado' && c.fecha >= weekAgoStr)
+  const cobradoSemana = (ingresos.data || [])
+    .filter(c => c.fecha >= weekAgoStr)
     .reduce((s, c) => s + c.monto, 0)
 
   // Próximos 7 días
@@ -371,7 +373,7 @@ function CobranzasTab() {
         </div>
         <div className="bg-green-50 border border-green-200 rounded-xl p-5">
           <p className="text-xs font-medium text-green-600">COBRADO ESTA SEMANA</p>
-          <p className="text-2xl font-bold text-green-700 tabular-nums mt-1">{formatPeso(cobradoSemana)}</p>
+          <p className="text-2xl font-bold text-green-700 tabular-nums mt-1">{ingresos.error ? 'Error al cargar ingresos' : ingresos.loading ? 'Consultando…' : formatPeso(cobradoSemana)}</p>
         </div>
       </div>
 

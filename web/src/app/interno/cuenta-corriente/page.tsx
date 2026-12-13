@@ -80,12 +80,13 @@ function VentaRow({ venta }: { venta: Venta }) {
   )
 }
 
-function ClienteCard({ cliente, ventas, vendedorNombre }: { cliente: Cliente; ventas: Venta[]; vendedorNombre: string }) {
+function ClienteCard({ cliente, ventas, vendedorNombre, saldoAFavor, pendienteRecepcion }: { cliente: Cliente; ventas: Venta[]; vendedorNombre: string; saldoAFavor: number; pendienteRecepcion: number }) {
   const { canManageData } = useAuth()
-  const saldo = ventas.reduce((s, v) => s + saldoVenta(v), 0)
+  const saldo = ventas.reduce((s, v) => s + saldoVenta(v), 0) - saldoAFavor
 
   return (
     <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm overflow-hidden">
+      <div className="p-3 text-sm">Saldo a favor disponible: {formatPeso(saldoAFavor)}{pendienteRecepcion > 0 && <p className="text-amber-800">Hay pagos recibidos pendientes de confirmación: {formatPeso(pendienteRecepcion)}. <Link className="underline" href="/interno/recepcion-pagos">Ver recepciones permitidas</Link></p>}</div>
       {/* Cliente header */}
       <div className="bg-[oklch(0.18_0.06_240)] text-white px-6 py-4 flex items-center justify-between gap-4">
         <div>
@@ -96,10 +97,10 @@ function ClienteCard({ cliente, ventas, vendedorNombre }: { cliente: Cliente; ve
           <div className="text-right">
             <p className="text-xs text-[oklch(0.75_0.08_240)]">Saldo pendiente</p>
             <p className="font-bold text-xl tabular-nums">
-              {saldo > 0 ? formatPeso(saldo) : '—'}
+              {formatPeso(saldo)}
             </p>
           </div>
-          <PdfButton onClick={() => downloadEstadoCuenta(cliente, ventas)}
+          <PdfButton onClick={() => downloadEstadoCuenta(cliente, ventas, saldoAFavor, pendienteRecepcion)}
             disabled={saldo === 0}
             title={saldo > 0 ? 'Descargar estado de cuenta' : 'Sin saldo pendiente'}
           >
@@ -142,6 +143,8 @@ export default function CuentaCorrientePage() {
   const { data } = useData()
   const { usuario, isVendedor } = useAuth()
   const query = useApiQuery<Venta[]>(isVendedor ? '/api/ventas?cuentaCorriente=true' : null)
+  const resumen = useApiQuery<{clienteId:string;saldoAFavor:number;pendienteRecepcion:number}[]>('/api/saldos-cliente/resumen')
+  const extra = (id:string) => resumen.data?.find(r=>r.clienteId===id)
   const vendedorId = data.vendedores.find(v => v.usuarioId === usuario?.id)?.id
   const clientesVisibles = isVendedor
     ? data.clientes.filter(c => !!vendedorId && c.vendedorId === vendedorId)
@@ -158,7 +161,7 @@ export default function CuentaCorrientePage() {
     return data.vendedores.find(v => v.id === vendedorId)?.nombre ?? '—'
   }
 
-  const totalGeneral = ventasVisibles.reduce((s, v) => s + saldoVenta(v), 0)
+  const totalGeneral = ventasVisibles.reduce((s, v) => s + saldoVenta(v), 0) - (resumen.data || []).filter(r=>clientesIds.has(r.clienteId)).reduce((s,r)=>s+r.saldoAFavor,0)
 
   const clientesConSaldo = clientesVisibles
     .filter(c => c.activo)
@@ -167,11 +170,13 @@ export default function CuentaCorrientePage() {
     .map(cliente => ({
       cliente,
       ventas: ventasConSaldo(ventasVisibles, cliente.id),
-      saldo: saldoCliente(ventasVisibles, cliente.id),
+      saldo: saldoCliente(ventasVisibles, cliente.id) - (extra(cliente.id)?.saldoAFavor || 0),
+      pendiente: extra(cliente.id)?.pendienteRecepcion || 0,
     }))
-    .filter(({ saldo }) => mostrarTodos || Math.abs(saldo) > 0.005)
+    .filter(({ saldo, pendiente }) => mostrarTodos || Math.abs(saldo) > 0.005 || pendiente > 0)
     .sort((a, b) => b.saldo - a.saldo)
 
+  if (resumen.loading || resumen.error) return <QueryState loading={resumen.loading} error={resumen.error} retry={resumen.retry} />
   if (isVendedor && (query.loading || query.error)) return <QueryState loading={query.loading} error={query.error} retry={query.retry} />
 
   return (
@@ -228,6 +233,7 @@ export default function CuentaCorrientePage() {
             key={cliente.id}
             cliente={cliente}
             ventas={ventas}
+            saldoAFavor={extra(cliente.id)?.saldoAFavor || 0} pendienteRecepcion={extra(cliente.id)?.pendienteRecepcion || 0}
             vendedorNombre={getVendedorNombre(cliente.vendedorId)}
           />
         ))

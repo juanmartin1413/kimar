@@ -11,6 +11,7 @@ public class PagoCliente
     public Cliente Cliente { get; set; } = null!;
     public Guid UsuarioId { get; set; }
     public DateOnly Fecha { get; set; }
+    public DateOnly? FechaIngreso { get; set; }
     public decimal Monto { get; set; }
     [MaxLength(20)] public string FormaPago { get; set; } = "";
     [MaxLength(500)] public string? Observaciones { get; set; }
@@ -24,6 +25,9 @@ public class ImputacionPago
     public Guid PagoId { get; set; }
     public PagoCliente Pago { get; set; } = null!;
     public Guid CobranzaId { get; set; }
+    public DateOnly? FechaAplicacion { get; set; }
+    public Guid? AplicacionSaldoId { get; set; }
+    public Guid? UsuarioId { get; set; }
     public Cobranza Cobranza { get; set; } = null!;
     public decimal Monto { get; set; }
 }

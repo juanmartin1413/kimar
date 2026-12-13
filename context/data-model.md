@@ -206,3 +206,7 @@ kimar_deudas_proveedor
 kimar_stock_movimientos
 kimar_gastos_fijos
 ```
+
+### Recepciones y anticipos
+`RecepcionPago` conserva cliente/receptor originales, importe, fecha declarada, fecha real de registro, foto, estado y responsables de confirmación/anulación. `PagoId` es único cuando está presente. `PagoCliente.FechaIngreso` distingue el ingreso administrativo de la fecha declarada. Saldo disponible = importe menos imputaciones.
+`AplicacionSaldo` audita cada consumo posterior de saldo y su clave idempotente. `ImputacionPago` permite varios movimientos hacia una cobranza, con fecha/usuario y aplicación de origen. Las filas históricas conservan su comportamiento por campos nuevos nulos.

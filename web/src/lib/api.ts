@@ -39,6 +39,17 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 }
 
 export const api = {
+  share: async (path: string, filename: string) => {
+    const token = localStorage.getItem('kimar_token')
+    const response = await fetch(BASE + path, { headers: { Authorization: 'Bearer ' + token } })
+    if (!response.ok) throw new Error('No se pudo obtener la constancia.')
+    const blob = await response.blob()
+    const file = new File([blob], filename, { type: 'application/pdf' })
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Constancia Kimar' }); return } catch (e) { if ((e as Error).name === 'AbortError') return }
+    }
+    const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
   download: async (path: string, filename: string) => {
     const token = localStorage.getItem('kimar_token')
     const res = await fetch(BASE + path, { headers: { Authorization: 'Bearer ' + token } })

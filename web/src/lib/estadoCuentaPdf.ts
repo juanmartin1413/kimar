@@ -21,7 +21,7 @@ function conceptoVenta(venta: Venta): string {
   return resto > 0 ? `${primero.descripcion} y ${resto} más` : primero.descripcion
 }
 
-function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: string): string {
+function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: string, saldoAFavor = 0, pendienteRecepcion = 0): string {
   const direccion = direccionCliente(cliente)
   const fechas = ventas.map(v => proximoVencimiento(v)).filter((f): f is string => !!f).sort()
   const proximoVence = fechas[0]
@@ -116,10 +116,11 @@ function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: strin
       <span style="color:#555">Próximo vencimiento</span><span style="font-weight:700;color:#b91c1c">${proximoVence ? formatFecha(proximoVence) : '—'}</span>
     </div>
     <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:13px">
-      <span style="color:#555;font-weight:700">Saldo pendiente total</span><span style="font-weight:700;color:#b91c1c">${formatPeso(saldoTotal)}</span>
+      <span style="color:#555;font-weight:700">Saldo de ventas</span><span style="font-weight:700;color:#b91c1c">${formatPeso(saldoTotal)}</span>
     </div>
   </div>
 
+  <p style="padding:16px 24px">Saldo a favor disponible: ${formatPeso(saldoAFavor)} · Saldo neto: ${formatPeso(saldoTotal - saldoAFavor)}</p><p style="padding:0 24px">Recepciones pendientes de confirmación (no descontadas): ${formatPeso(pendienteRecepcion)}</p>
   <!-- Spacer -->
   <div style="flex:1"></div>
 
@@ -142,9 +143,9 @@ function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: strin
 </html>`
 }
 
-export function downloadEstadoCuenta(cliente: Cliente, ventas: Venta[]): void {
+export function downloadEstadoCuenta(cliente: Cliente, ventas: Venta[], saldoAFavor = 0, pendienteRecepcion = 0): void {
   const logoUrl = `${window.location.origin}/logoLangoBackground.png`
-  const html = buildEstadoCuentaHTML(cliente, ventas, logoUrl)
+  const html = buildEstadoCuentaHTML(cliente, ventas, logoUrl, saldoAFavor, pendienteRecepcion)
   const win = window.open('', '_blank')
   if (!win) return
   win.document.write(html)

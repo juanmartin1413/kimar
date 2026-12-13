@@ -1,5 +1,6 @@
 'use client'
 
+import { useApiQuery, QueryState } from './QueryState'
 import { useMemo, useState } from 'react'
 import { Info, Receipt, Wallet, Scale, Package, TrendingUp, TrendingDown } from 'lucide-react'
 import { useData } from '@/contexts/DataContext'
@@ -15,6 +16,7 @@ type PeriodoToggle = 'semana' | 'mes'
 
 export function SaludFinancieraTab() {
   const { data } = useData()
+  const ingresos = useApiQuery<{fecha:string;monto:number}[]>('/api/saldos-cliente/ingresos')
   const [periodoToggle, setPeriodoToggle] = useState<PeriodoToggle>('semana')
 
   const now = new Date()
@@ -34,8 +36,8 @@ export function SaludFinancieraTab() {
     [data.ventas, data.compras, periodo]
   )
   const balanceCajaReal = useMemo(
-    () => calcularBalanceCajaReal(data.cobranzas, data.compromisosProveedor, periodo),
-    [data.cobranzas, data.compromisosProveedor, periodo]
+    () => { const egresos = calcularBalanceCajaReal([], data.compromisosProveedor, periodo); const totalCobrado = (ingresos.data || []).filter(p=>p.fecha>=periodo.desde && p.fecha<=periodo.hasta).reduce((s,p)=>s+p.monto,0); return {...egresos,totalCobrado,balance:totalCobrado-egresos.totalPagado} },
+    [ingresos.data, data.compromisosProveedor, periodo]
   )
   const balanceKg = useMemo(
     () => calcularBalanceKg(data.ventas, data.compras, data.productos, periodo),
@@ -46,6 +48,7 @@ export function SaludFinancieraTab() {
     [data.ventas, data.compras, data.productos, periodo]
   )
 
+  if (ingresos.loading || ingresos.error) return <QueryState loading={ingresos.loading} error={ingresos.error} retry={ingresos.retry} />
   return (
     <div className="space-y-6">
       {/* Banda explicativa */}
@@ -197,6 +200,7 @@ function BalanceCard({
     ? { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', iconText: 'text-green-600' }
     : { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', iconText: 'text-red-600' }
   const estilo = acento === 'semaforo' ? semaforo : ACENTOS[acento]
+
 
   return (
     <div className={cn('border rounded-xl p-5', estilo.bg, estilo.border)}>
