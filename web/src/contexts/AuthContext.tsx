@@ -21,6 +21,7 @@ interface AuthContextValue {
   isAdmin: boolean
   isGestor: boolean
   isVendedor: boolean
+  isEncargado: boolean
   canSeeReportes: boolean
   canSeeComisiones: boolean
   canManageData: boolean
@@ -78,6 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAdmin = rol === 'admin'
   const isGestor = rol === 'gestor'
   const isVendedor = rol === 'vendedor'
+  const isEncargado = rol === 'encargado'
   const isDeposito = permisos.isDeposito(rol)
   const canSeeReportes = permisos.canSeeReportes(rol)
   const canSeeComisiones = permisos.canSeeComisiones(rol)
@@ -93,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={{
       usuario, isInitializing, login, logout,
-      isAdmin, isGestor, isVendedor, isDeposito,
+      isAdmin, isGestor, isVendedor, isEncargado, isDeposito,
       canSeeReportes, canSeeComisiones, canManageData, canVerStock, canOperarStock, canAjustarStock, canVerPreparacion,
       isRepartidor, canVerEntregas, canGestionarEntrega,
     }}>

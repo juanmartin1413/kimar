@@ -58,7 +58,7 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
             .Include(x => x.Cobranzas).ThenInclude(c => c.Imputaciones).ThenInclude(i => i.Pago)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (v is null) return NotFound();
-        if (User.FindFirst("rol")?.Value == "vendedor")
+        if (User.FindFirst("rol")?.Value == Roles.Vendedor)
         {
             var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
             if (!await db.Vendedores.AnyAsync(x => x.UsuarioId == userId && x.Id == v.VendedorId)) return NotFound();
@@ -68,7 +68,7 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
 
     // Listado para el depósito: qué hay que preparar por fecha de entrega. Sin precios ni cobranzas.
     [HttpGet("preparacion")]
-    [Authorize(Roles = Roles.GestionYDeposito)]
+    [Authorize(Roles = Roles.Preparacion)]
     public async Task<IActionResult> GetPreparacion([FromQuery] DateOnly desde, [FromQuery] DateOnly hasta)
     {
         if (hasta < desde) return BadRequest(new { error = "El rango de fechas es inválido." });

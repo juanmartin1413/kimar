@@ -51,6 +51,21 @@ Todos los usuarios tienen contraseña `Lango2026*`. Cambiarlas después del prim
 Las fotos (comprobantes de compras y remitos firmados de entregas) se guardan en disco en `Storage:UploadsPath` (`wwwroot/uploads` → `/app/wwwroot/uploads` en el contenedor). El servicio de la API necesita un **Volume** de Railway montado en `/app/wwwroot/uploads`; sin él, los archivos se pierden en cada deploy.
 
 ### Usuarios operativos
+
+El rol `encargado` combina Pedidos, Ventas, Cuenta Corriente y sus propias
+liquidaciones con Pedidos a preparar y Pedidos a entregar. Puede consultar todas
+las carteras y cargar/editar pedidos pendientes para cualquier cliente, conservando
+el vendedor comercial. No habilita facturación, cobros, stock ni administración.
+
+La migración `20261212120000_ManuelEncargado` asigna este rol al usuario
+`manuel.gonzalez@kimarcompany.com.ar` en bases existentes. El seed también lo crea
+con ese rol en bases nuevas. Conserva su registro de vendedor Manolo, clientes,
+comisiones e historial. Se aplica al iniciar la API actualizada; Manuel debe cerrar
+sesión y volver a ingresar para renovar el rol guardado en su sesión.
+
+El módulo web Vendedores fue retirado. La URL anterior redirige a Clientes, donde
+se mantiene la asignación de cartera. Las entidades y la API de vendedores siguen
+disponibles para integraciones y altas por script.
 Al arrancar, además del seed inicial, la API garantiza (idempotente) que existan `deposito@kimarcompany.com.ar` (Depósito) y `david@kimarcompany.com.ar` (David, Repartidor) con la contraseña inicial. Si la base ya tiene al repartidor con el email anterior (`repartidor1@kimarcompany.com.ar`), el seed lo renombra en lugar de crear uno nuevo.
 
 ### CORS

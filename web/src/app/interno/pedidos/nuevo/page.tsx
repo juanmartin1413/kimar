@@ -15,7 +15,7 @@ import { EntregaPactada } from '@/components/interno/EntregaPactada'
 
 export default function NuevoPedidoPage() {
   const { data, addPedido, getStockTotal } = useData()
-  const { usuario } = useAuth()
+  const { usuario, isEncargado } = useAuth()
   const router = useRouter()
 
   const vendedorIdDefault = data.vendedores.find(v => v.usuarioId === usuario?.id)?.id ?? ''
@@ -43,7 +43,7 @@ export default function NuevoPedidoPage() {
   function onClienteChange(id: string) {
     setClienteId(id)
     const cliente = data.clientes.find(c => c.id === id)
-    if (cliente?.vendedorId) setVendedorId(cliente.vendedorId)
+    setVendedorId(cliente?.vendedorId ?? vendedorIdDefault)
   }
 
   function onProductoChange(id: string) {
@@ -128,6 +128,10 @@ export default function NuevoPedidoPage() {
                 ))}
               </select>
             </div>}
+            {isEncargado && clienteId && <p className="text-sm text-slate-600 sm:col-span-2">
+              Vendedor del pedido: {data.vendedores.find(v => v.id === vendedorId)?.nombre ?? 'Sin vendedor asignado'}.
+              Se conserva la asignación comercial del cliente.
+            </p>}
           </div>
           <EstadoCuentaCliente clienteId={clienteId} />
           <EntregaPactada fecha={fechaEntrega} desde={horaEntregaDesde} hasta={horaEntregaHasta} onChange={(f,d,h) => { setFechaEntrega(f); setDesde(d); setHasta(h) }} />

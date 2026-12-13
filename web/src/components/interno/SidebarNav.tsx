@@ -22,18 +22,17 @@ interface NavItem {
 const navItems: NavItem[] = [
   { href: '/interno/trazabilidad', label: 'Trazabilidad', icon: ClipboardList, roles: ['admin', 'gestor'] },
   { href: '/interno/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin'] },
-  { href: '/interno/clientes', label: 'Clientes', icon: Users, roles: ['admin', 'gestor', 'vendedor'] },
-  { href: '/interno/cuenta-corriente', label: 'Cuenta Corriente', icon: BookOpen, roles: ['admin', 'gestor', 'vendedor'] },
-  { href: '/interno/pedidos', label: 'Pedidos', icon: ShoppingCart, roles: ['admin', 'gestor', 'vendedor'] },
-  { href: '/interno/ventas', label: 'Ventas', icon: Package, roles: ['admin', 'gestor', 'vendedor'] },
+  { href: '/interno/clientes', label: 'Clientes', icon: Users, roles: ['admin', 'gestor', 'vendedor', 'encargado'] },
+  { href: '/interno/cuenta-corriente', label: 'Cuenta Corriente', icon: BookOpen, roles: ['admin', 'gestor', 'vendedor', 'encargado'] },
+  { href: '/interno/pedidos', label: 'Pedidos', icon: ShoppingCart, roles: ['admin', 'gestor', 'vendedor', 'encargado'] },
+  { href: '/interno/ventas', label: 'Ventas', icon: Package, roles: ['admin', 'gestor', 'vendedor', 'encargado'] },
   { href: '/interno/facturacion', label: 'Facturación', icon: ReceiptText, roles: ['admin', 'gestor'] },
   { href: '/interno/cobranzas', label: 'Cobranzas', icon: CreditCard, roles: ['admin', 'gestor'] },
-  { href: '/interno/productos', label: 'Productos & Precios', icon: Store, roles: ['admin', 'gestor', 'vendedor'] },
-  { href: '/interno/vendedores', label: 'Vendedores', icon: ClipboardList, roles: ['admin', 'gestor'] },
-  { href: '/interno/comisiones', label: 'Comisiones', icon: BadgePercent, roles: ['admin', 'vendedor'] },
+  { href: '/interno/productos', label: 'Productos & Precios', icon: Store, roles: ['admin', 'gestor', 'vendedor', 'encargado'] },
+  { href: '/interno/comisiones', label: 'Comisiones', icon: BadgePercent, roles: ['admin', 'vendedor', 'encargado'] },
   { href: '/interno/stock', label: 'Stock', icon: Boxes, roles: ['admin', 'gestor', 'deposito'] },
-  { href: '/interno/preparacion', label: 'Pedidos a preparar', icon: PackageCheck, roles: ['admin', 'gestor', 'deposito'] },
-  { href: '/interno/entregas', label: 'Pedidos a entregar', icon: Bike, roles: ['admin', 'gestor', 'repartidor'] },
+  { href: '/interno/preparacion', label: 'Pedidos a preparar', icon: PackageCheck, roles: ['admin', 'gestor', 'deposito', 'encargado'] },
+  { href: '/interno/entregas', label: 'Pedidos a entregar', icon: Bike, roles: ['admin', 'gestor', 'repartidor', 'encargado'] },
   { href: '/interno/proveedores', label: 'Proveedores', icon: Truck, roles: ['admin', 'gestor'] },
   { href: '/interno/compras', label: 'Compras', icon: ReceiptText, roles: ['admin', 'gestor'] },
   { href: '/interno/gastos', label: 'Gastos Fijos', icon: Wallet, roles: ['admin', 'gestor'] },
@@ -68,7 +67,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: { collapsed?: bool
             )}
           >
             <Icon className="w-5 h-5 shrink-0" />
-            {!collapsed && <span className="truncate">{item.href === '/interno/comisiones' && rol === 'vendedor' ? 'Mis liquidaciones' : item.label}</span>}
+            {!collapsed && <span className="truncate">{item.href === '/interno/comisiones' && (rol === 'vendedor' || rol === 'encargado') ? 'Mis liquidaciones' : item.label}</span>}
           </Link>
         )
       })}

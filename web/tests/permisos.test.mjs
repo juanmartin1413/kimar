@@ -5,13 +5,14 @@ import ts from 'typescript'
 
 const source = await readFile(new URL('../src/lib/permisos.ts', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022 } }).outputText
-const { rutaPermitida, homePorRol } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+const { rutaPermitida, homePorRol, canManageData, canSeeComisiones, canVerPreparacion, canGestionarEntrega, canVerEntregas, canVerStock } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 
 test('gestor y vendedor solo navegan por sus secciones, incluidos detalles', () => {
   const todas = ['dashboard', 'clientes', 'cuenta-corriente', 'pedidos', 'ventas', 'facturacion', 'cobranzas', 'productos', 'vendedores', 'comisiones', 'stock', 'preparacion', 'entregas', 'proveedores', 'compras', 'gastos', 'reportes', 'configuracion']
   for (const [rol, permitidas] of Object.entries({
     gestor: ['clientes', 'cuenta-corriente', 'ventas', 'facturacion', 'cobranzas', 'gastos'],
     vendedor: ['pedidos', 'ventas', 'cuenta-corriente', 'comisiones'],
+    encargado: ['pedidos', 'ventas', 'cuenta-corriente', 'comisiones', 'preparacion', 'entregas'],
   })) {
     for (const seccion of todas) {
       assert.equal(rutaPermitida(rol, `/interno/${seccion}`), permitidas.includes(seccion), `${rol}: ${seccion}`)
@@ -20,6 +21,18 @@ test('gestor y vendedor solo navegan por sus secciones, incluidos detalles', () 
     assert.equal(rutaPermitida(rol, homePorRol(rol)), true)
     assert.equal(rutaPermitida(rol, '/interno/ventas-privadas'), false)
   }
+})
+
+test('encargado opera preparación y entregas sin permisos administrativos', () => {
+  for (const permiso of [canSeeComisiones, canVerPreparacion, canGestionarEntrega, canVerEntregas]) {
+    assert.equal(permiso('encargado'), true)
+  }
+  assert.equal(canManageData('encargado'), false)
+  assert.equal(canVerStock('encargado'), false)
+  assert.equal(rutaPermitida('encargado', '/interno/ventas/nueva'), false)
+  assert.equal(rutaPermitida('encargado', '/interno/ventas/nueva/'), false)
+  assert.equal(canVerPreparacion('vendedor'), false)
+  assert.equal(canVerEntregas('vendedor'), false)
 })
 
 test('vendedor consulta ventas pero no accede al alta', () => {

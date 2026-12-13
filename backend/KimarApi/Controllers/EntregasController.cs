@@ -18,11 +18,11 @@ public class EntregasController(KimarDbContext db, EntregaService entregaSvc, Ad
 {
     private Guid UserId => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!);
     private string? Rol => User.FindFirst("rol")?.Value;
-    private bool EsGestion => Rol is Roles.Admin or Roles.Gestor;
+    private bool EsGestion => Rol is Roles.Admin or Roles.Gestor or Roles.Encargado;
 
     // Selector de repartidores para el depósito al marcar un pedido como listo.
     [HttpGet("repartidores")]
-    [Authorize(Roles = Roles.GestionYDeposito)]
+    [Authorize(Roles = Roles.Preparacion)]
     public async Task<IActionResult> GetRepartidores()
     {
         var list = await db.Usuarios
@@ -37,7 +37,7 @@ public class EntregasController(KimarDbContext db, EntregaService entregaSvc, Ad
     // Un pedido "listo" de una fecha anterior al rango sigue apareciendo hasta que se entregue,
     // para que no desaparezca de la vista del repartidor por haberse atrasado.
     [HttpGet]
-    [Authorize(Roles = Roles.GestionYReparto)]
+    [Authorize(Roles = Roles.Entregas)]
     public async Task<IActionResult> GetAll([FromQuery] DateOnly desde, [FromQuery] DateOnly hasta)
     {
         if (hasta < desde) return BadRequest(new { error = "El rango de fechas es inválido." });
@@ -84,18 +84,18 @@ public class EntregasController(KimarDbContext db, EntregaService entregaSvc, Ad
     }
 
     [HttpPost("{ventaId}/listo")]
-    [Authorize(Roles = Roles.GestionYDeposito)]
+    [Authorize(Roles = Roles.Preparacion)]
     public async Task<IActionResult> MarcarListo(Guid ventaId, [FromBody] MarcarListoRequest req)
         => DesdeResultado(await entregaSvc.MarcarListoAsync(ventaId, req.RepartidorId, req.MedioEnvio));
 
     // Cierre manual de envíos por Uber/Remis (no hay repartidor que suba el remito).
     [HttpPost("{ventaId}/entregado")]
-    [Authorize(Roles = Roles.GestionYDeposito)]
+    [Authorize(Roles = Roles.Preparacion)]
     public async Task<IActionResult> MarcarEntregado(Guid ventaId, [FromBody] MarcarEntregadoRequest req)
         => DesdeResultado(await entregaSvc.MarcarEntregadoExternoAsync(ventaId, req, UserId));
 
     [HttpPost("{ventaId}/volver-a-preparacion")]
-    [Authorize(Roles = Roles.GestionYDeposito)]
+    [Authorize(Roles = Roles.Preparacion)]
     public async Task<IActionResult> VolverAPreparacion(Guid ventaId)
         => DesdeResultado(await entregaSvc.VolverAPreparacionAsync(ventaId));
 
@@ -106,12 +106,12 @@ public class EntregasController(KimarDbContext db, EntregaService entregaSvc, Ad
         => DesdeResultado(await entregaSvc.TomarAsync(ventaId, UserId));
 
     [HttpPost("{ventaId}/soltar")]
-    [Authorize(Roles = Roles.GestionYReparto)]
+    [Authorize(Roles = Roles.Entregas)]
     public async Task<IActionResult> Soltar(Guid ventaId)
         => DesdeResultado(await entregaSvc.SoltarAsync(ventaId, UserId, EsGestion));
 
     [HttpPost("{ventaId}/documentos")]
-    [Authorize(Roles = Roles.GestionYReparto)]
+    [Authorize(Roles = Roles.Entregas)]
     public async Task<IActionResult> AdjuntarDocumento(Guid ventaId, [FromBody] CreateDocumentoEntregaRequest req)
     {
         var (r, adjunto) = await entregaSvc.AdjuntarDocumentoAsync(ventaId, req, UserId, EsGestion);
@@ -120,7 +120,7 @@ public class EntregasController(KimarDbContext db, EntregaService entregaSvc, Ad
     }
 
     [HttpGet("{ventaId}/documentos/{adjuntoId}")]
-    [Authorize(Roles = Roles.GestionYReparto)]
+    [Authorize(Roles = Roles.Entregas)]
     public async Task<IActionResult> GetDocumento(Guid ventaId, Guid adjuntoId)
     {
         var permiso = await entregaSvc.PuedeVerDocumentoAsync(ventaId, adjuntoId, UserId, EsGestion);

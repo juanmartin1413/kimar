@@ -69,6 +69,13 @@ public class PedidosController(KimarDbContext db) : ControllerBase
             if (vendedor is null || cliente.VendedorId != vendedor.Id) return Forbid();
             vendedorId = vendedor.Id;
         }
+        else if (User.FindFirst("rol")?.Value == Roles.Encargado)
+        {
+            // Cargar el pedido no cambia la cartera ni atribuye la comisión al encargado.
+            var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            vendedorId = cliente.VendedorId ?? await db.Vendedores
+                .Where(v => v.UsuarioId == userId && v.Activo).Select(v => v.Id).FirstOrDefaultAsync();
+        }
         if (!await db.Vendedores.AnyAsync(v => v.Id == vendedorId && v.Activo)) return BadRequest(new { error = "Vendedor inválido." });
         if (req.Items.Count == 0 || req.Items.Any(i => i.Cantidad <= 0 || i.PrecioUnitario < 0)) return BadRequest(new { error = "Revisá los productos del pedido." });
         var pedido = new Pedido
@@ -134,7 +141,10 @@ public class PedidosController(KimarDbContext db) : ControllerBase
         if (req.Observaciones?.Length > 500 || req.Items.Count == 0 || req.Items.Any(i => i.Cantidad <= 0 || i.PrecioUnitario < 0))
             return BadRequest(new { error = "Revisá los productos, cantidades, precios y observaciones del pedido." });
         var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Id == req.ClienteId && c.Activo);
-        var asignado = await db.Vendedores.FirstOrDefaultAsync(v => v.Id == req.VendedorId && v.Activo);
+        var vendedorId = User.FindFirst("rol")?.Value == Roles.Encargado
+            ? (req.ClienteId == pedido.ClienteId ? pedido.VendedorId : cliente?.VendedorId ?? pedido.VendedorId)
+            : req.VendedorId;
+        var asignado = await db.Vendedores.FirstOrDefaultAsync(v => v.Id == vendedorId && v.Activo);
         if (cliente is null || asignado is null) return BadRequest(new { error = "Cliente o vendedor inválido." });
         var ids = req.Items.Select(i => i.ProductoId).Distinct().ToList();
         var productos = await db.Productos.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);

@@ -47,7 +47,7 @@ function PedidoDetalleForm({ pedido, clienteNombre, vendedorNombre }: {
   vendedorNombre?: string
 }) {
   const { data, updatePedidoCompleto } = useData()
-  const { canManageData, usuario } = useAuth()
+  const { canManageData, isEncargado, usuario } = useAuth()
 
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -69,7 +69,7 @@ function PedidoDetalleForm({ pedido, clienteNombre, vendedorNombre }: {
   const originalTotal = pedido.items.reduce((s, i) => s + i.subtotal, 0)
   const vendedorId = data.vendedores.find(v => v.usuarioId === usuario?.id && v.activo)?.id
   const propio = usuario?.rol === 'vendedor' && !!vendedorId && pedido.vendedorId === vendedorId && data.clientes.some(c => c.id === pedido.clienteId && c.vendedorId === vendedorId)
-  const canEdit = pedido.estado === 'pendiente' && (canManageData || propio)
+  const canEdit = pedido.estado === 'pendiente' && (canManageData || isEncargado || propio)
   const itemsValidos = items.length > 0 && items.every(i => Number.isFinite(i.cantidad) && i.cantidad > 0 && Number.isFinite(i.precioUnitario) && i.precioUnitario >= 0)
 
   const fieldClass = "w-full border border-[oklch(0.88_0.02_240)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[oklch(0.42_0.14_240)]"
@@ -188,7 +188,7 @@ function PedidoDetalleForm({ pedido, clienteNombre, vendedorNombre }: {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="text-sm">Fecha del pedido *<input required type="date" value={fecha} onChange={e => setFecha(e.target.value)} className={fieldClass} /></label>
               <label className="text-sm">Cliente *<select required value={clienteId} onChange={e => setClienteId(e.target.value)} className={fieldClass}>
-                {data.clientes.filter(c => c.activo && (canManageData || c.vendedorId === vendedorId)).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                {data.clientes.filter(c => c.activo && (canManageData || isEncargado || c.vendedorId === vendedorId)).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
               </select></label>
             </div>
             <EntregaPactada fecha={fechaEntrega} desde={desde} hasta={hasta} onChange={(f,d,h) => { setFechaEntrega(f); setDesde(d); setHasta(h) }} />

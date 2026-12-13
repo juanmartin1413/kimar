@@ -1,5 +1,22 @@
 # Especificación de Módulos del Sistema Interno
 
+## Actualización: Encargado (12/12/2026)
+
+El encargado ve Pedidos, Ventas y Cuenta Corriente de todos los vendedores, sus
+propias liquidaciones de comisiones, Pedidos a preparar y Pedidos a entregar.
+Puede cargar y editar pedidos pendientes para clientes de cualquier cartera y
+operar preparación, asignación de reparto y documentación de entregas. Cargar un
+pedido no cambia el vendedor del cliente ni atribuye su comisión al encargado.
+Mantiene las restricciones del vendedor para registrar ventas, cobrar, facturar y
+administrar datos. Manuel Gonzalez (Manolo) recibe este rol conservando su cartera
+y su historial. No se agrega acceso al módulo Stock.
+
+El módulo Vendedores se retira de la interfaz; su URL redirige a Clientes.
+La asignación de vendedores continúa desde Clientes y las altas de vendedores se
+realizan por script. Se conservan las entidades comerciales y sus relaciones.
+
+Las secciones siguientes describen la especificación inicial del sistema.
+
 ## Visibilidad por Rol
 
 | Módulo | Admin | Gestor | Vendedor |

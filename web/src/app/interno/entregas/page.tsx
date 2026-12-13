@@ -30,7 +30,7 @@ function nombreDia(iso: string): string {
 }
 
 export default function EntregasPage() {
-  const { usuario, canVerEntregas, canManageData, isRepartidor } = useAuth()
+  const { usuario, canVerEntregas, canGestionarEntrega, isRepartidor } = useAuth()
   const [ventas, setVentas] = useState<VentaEntrega[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -135,7 +135,7 @@ export default function EntregasPage() {
             key={v.id}
             venta={v}
             usuarioId={usuario?.id}
-            esGestion={canManageData}
+            esGestion={canGestionarEntrega}
             esRepartidor={isRepartidor}
             ocupada={accionEnCurso === v.id}
             error={erroresPorVenta[v.id]}
@@ -197,8 +197,8 @@ export default function EntregasPage() {
         <div className="space-y-8">
           {renderGrupo(isRepartidor ? 'Mis pedidos' : 'Mis pedidos', grupos.mios)}
           {renderGrupo('Sin asignar', grupos.sinAsignar)}
-          {canManageData && renderGrupo('Otros repartidores', grupos.deOtros)}
-          {canManageData && renderGrupo('Uber / Remis', grupos.externos)}
+          {canGestionarEntrega && renderGrupo('Otros repartidores', grupos.deOtros)}
+          {canGestionarEntrega && renderGrupo('Uber / Remis', grupos.externos)}
         </div>
       )}
 

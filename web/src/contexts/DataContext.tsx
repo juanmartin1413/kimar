@@ -12,7 +12,7 @@ import {
   CreateCompraPayload, CreateFormaPagoPayload, CreateProductoPayload, FormaPagoProveedor,
   GastoFijo, InstanciaGasto, MovimientoStock, Pedido,
   Producto, ProductoProveedor, Proveedor, StockRealRegistrado,
-  UpdateVentaCompletaPayload, Vendedor, Venta,
+  UpdateVentaCompletaPayload, Venta,
 } from '@/lib/types'
 import { generateId } from '@/lib/storage'
 
@@ -47,8 +47,6 @@ interface DataContextValue {
   updateVentaCompleta: (id: string, payload: UpdateVentaCompletaPayload) => Promise<void>
   refrescarCobros: () => Promise<void>
   registrarPago: (p: ConfirmarPagoPayload) => Promise<{ id: string }>
-  addVendedor: (v: Omit<Vendedor, 'id'>) => void
-  updateVendedor: (id: string, v: Partial<Vendedor>) => void
   addProveedor: (p: Omit<Proveedor, 'id' | 'fechaCreacion' | 'activo'>) => void
   updateProveedor: (id: string, p: Partial<Proveedor>) => void
   addCompromisoProveedor: (c: Omit<CompromisoProveedor, 'id' | 'fechaCreacion'>) => Promise<void>
@@ -98,7 +96,6 @@ function DataSession({ children }: { children: React.ReactNode }) {
   const { data, setData, resourceStates, reloadResource, loadAll, isLoading } = useResourceStore(EMPTY, usuario?.rol)
   const rClientes = () => reloadResource('clientes')
   const rProductos = () => reloadResource('productos')
-  const rVendedores = () => reloadResource('vendedores')
   const rPedidos = () => reloadResource('pedidos')
   const rVentas = () => Promise.all([reloadResource('ventas'), reloadResource('cobranzas')])
   const rStock = () => reloadResource('stockPorProducto')
@@ -251,16 +248,6 @@ function DataSession({ children }: { children: React.ReactNode }) {
     const result = await api.post<{ id: string }>('/api/cobranzas/pagos', p)
     await refrescarCobros().catch(() => undefined)
     return result
-  }
-
-  async function addVendedor(v: Omit<Vendedor, 'id'>) {
-    await api.post('/api/vendedores', { nombre: v.nombre, usuarioId: v.usuarioId ?? null })
-    await rVendedores()
-  }
-
-  async function updateVendedor(id: string, v: Partial<Vendedor>) {
-    await api.put(`/api/vendedores/${id}`, { nombre: v.nombre, activo: v.activo })
-    await rVendedores()
   }
 
   // ── Proveedores ──────────────────────────────────────────────────────────────
@@ -489,7 +476,6 @@ function DataSession({ children }: { children: React.ReactNode }) {
       addPedido, updatePedido, updatePedidoCompleto,
       addVenta, updateVentaDatos, updateVentaCompleta,
       registrarPago, refrescarCobros,
-      addVendedor, updateVendedor,
       addProveedor, updateProveedor, addCompromisoProveedor, updateCompromisoProveedor, pagarCuotaProveedor,
       crearFormaPagoProveedor, getFormaPagoVigente, getHistorialFormaPago,
       registrarCompra, subirAdjunto, getAdjuntos, getAdjuntoContenido, eliminarAdjunto,

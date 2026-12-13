@@ -4,7 +4,7 @@ export type Resource = keyof AppData
 export type ResourceState = { status: 'pending' | 'loading' | 'loaded' | 'error'; loaded: boolean; error?: string }
 export type ResourceStates = Partial<Record<Resource, ResourceState>>
 const management: Rol[] = ['admin', 'gestor']
-const commercial: Rol[] = [...management, 'vendedor']
+const commercial: Rol[] = [...management, 'vendedor', 'encargado']
 const warehouse: Rol[] = [...management, 'deposito']
 export const resourceRoles: Partial<Record<Resource, Rol[]>> = {
   clientes: commercial, productos: [...commercial, 'deposito'], vendedores: commercial, pedidos: commercial,
@@ -22,7 +22,7 @@ export function resourcesForRoute(path: string, rol?: Rol): Resource[] {
     proveedores: ['proveedores', 'compromisosProveedor', 'formasPagoProveedor'],
     compras: ['compras', 'proveedores', 'productos', 'formasPagoProveedor', 'calidades'],
     stock: ['productos', 'stockPorProducto', 'movimientosStock', 'proveedores', 'calidades'],
-    gastos: ['gastosFijos', 'instanciasGasto'], vendedores: ['vendedores', 'usuarios'], configuracion: ['usuarios'],
+    gastos: ['gastosFijos', 'instanciasGasto'], configuracion: ['usuarios'],
     dashboard: ['ventas', 'clientes', 'productos', 'cobranzas', 'stockPorProducto', 'compromisosProveedor', 'instanciasGasto', 'vendedores'],
     reportes: ['ventas', 'clientes', 'productos', 'cobranzas', 'compras', 'instanciasGasto', 'vendedores'],
     facturacion: path.startsWith('/interno/facturacion/nueva') ? ['clientes', 'productos'] : ['clientes'], trazabilidad: ['clientes'],

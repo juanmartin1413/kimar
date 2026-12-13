@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KimarApi.Controllers;
 
-[ApiController, Route("api/comisiones"), Authorize(Roles = "admin,vendedor")]
+[ApiController, Route("api/comisiones"), Authorize(Roles = "admin,vendedor,encargado")]
 public class ComisionesController(KimarDbContext db, ComisionService service) : ControllerBase
 {
     private Guid UsuarioId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

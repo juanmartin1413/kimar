@@ -1,4 +1,4 @@
-export type Rol = 'admin' | 'gestor' | 'vendedor' | 'deposito' | 'repartidor'
+export type Rol = 'admin' | 'gestor' | 'vendedor' | 'encargado' | 'deposito' | 'repartidor'
 
 export interface Usuario {
   id: string

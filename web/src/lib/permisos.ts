@@ -13,7 +13,7 @@ export function canSeeReportes(rol?: Rol): boolean {
 
 // El administrador liquida; el vendedor consulta sus propias constancias.
 export function canSeeComisiones(rol?: Rol): boolean {
-  return rol === 'admin' || rol === 'vendedor'
+  return rol === 'admin' || rol === 'vendedor' || rol === 'encargado'
 }
 
 export function isDeposito(rol?: Rol): boolean {
@@ -40,17 +40,17 @@ export function canAjustarStock(rol?: Rol): boolean {
 
 // "Pedidos a preparar": ventas confirmadas por fecha de entrega, sin información comercial.
 export function canVerPreparacion(rol?: Rol): boolean {
-  return canManageData(rol) || isDeposito(rol)
+  return canManageData(rol) || isDeposito(rol) || rol === 'encargado'
 }
 
 // Marcar un pedido como "listo para entrega" y asignarle repartidor (desde "Pedidos a preparar").
 export function canGestionarEntrega(rol?: Rol): boolean {
-  return canManageData(rol) || isDeposito(rol)
+  return canVerPreparacion(rol)
 }
 
 // "Pedidos a entregar": el repartidor ve los suyos y los sin asignar; gestión supervisa todos.
 export function canVerEntregas(rol?: Rol): boolean {
-  return canManageData(rol) || isRepartidor(rol)
+  return canManageData(rol) || isRepartidor(rol) || rol === 'encargado'
 }
 
 // Pantalla inicial tras el login (y destino cuando una ruta no permitida rebota).
@@ -68,12 +68,13 @@ export function homePorRol(rol?: Rol): string {
 export const RUTAS_PERMITIDAS_POR_ROL: Partial<Record<Rol, string[]>> = {
   gestor: ['/interno/trazabilidad', '/interno/clientes', '/interno/cuenta-corriente', '/interno/ventas', '/interno/facturacion', '/interno/cobranzas', '/interno/gastos'],
   vendedor: ['/interno/pedidos', '/interno/ventas', '/interno/cuenta-corriente', '/interno/comisiones'],
+  encargado: ['/interno/pedidos', '/interno/ventas', '/interno/cuenta-corriente', '/interno/comisiones', '/interno/preparacion', '/interno/entregas'],
   deposito: ['/interno/preparacion', '/interno/stock'],
   repartidor: ['/interno/entregas'],
 }
 
 export function rutaPermitida(rol: Rol | undefined, pathname: string): boolean {
   const rutas = rol ? RUTAS_PERMITIDAS_POR_ROL[rol] : undefined
-  if (rol === 'vendedor' && (pathname === '/interno/ventas/nueva' || pathname.startsWith('/interno/ventas/nueva/'))) return false
+  if ((rol === 'vendedor' || rol === 'encargado') && (pathname === '/interno/ventas/nueva' || pathname.startsWith('/interno/ventas/nueva/'))) return false
   return !rutas || rutas.some(r => pathname === r || pathname.startsWith(`${r}/`))
 }
