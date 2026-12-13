@@ -17,8 +17,13 @@ public class SaldosClienteController(KimarDbContext db, VentaService ventas) : C
     private Task<List<Cobranza>> Deudas(Guid clienteId) => db.Cobranzas.Include(c => c.Venta).Include(c => c.Imputaciones).Where(c => c.ClienteId == clienteId && c.Estado != "cancelado" && c.Venta != null && c.Venta.CreditoAplicado == 0).ToListAsync();
     [HttpGet]
     public async Task<IActionResult> Listar(Guid? clienteId = null) {
-        var pagos = await Pagos.Where(p => !clienteId.HasValue || p.ClienteId == clienteId).Select(p => new { p.Id, p.ClienteId, clienteNombre = p.Cliente.Nombre, p.Fecha, p.Monto, p.FormaPago, disponible = p.Monto - p.Imputaciones.Sum(i => i.Monto) }).Where(p => p.disponible > 0).ToListAsync();
+        var pagos = await Pagos.Where(p => !clienteId.HasValue || p.ClienteId == clienteId).Select(p => new { p.Id, p.ClienteId, clienteNombre = p.Cliente.Nombre, p.Fecha, p.Monto, p.FormaPago, p.Observaciones, disponible = p.Monto - p.Imputaciones.Sum(i => i.Monto) }).Where(p => p.disponible > 0).ToListAsync();
         return Ok(pagos);
+    }
+    [HttpGet("{id:guid}"), Authorize(Roles = Roles.Gestion)]
+    public async Task<IActionResult> Detalle(Guid id) {
+        var p = await db.PagosCliente.Where(p => p.Id == id).Select(p => new { p.Id, p.ClienteId, clienteNombre = p.Cliente.Nombre, p.Fecha, p.Monto, p.FormaPago, p.Observaciones, disponible = p.Monto - p.Imputaciones.Sum(i => i.Monto) }).SingleOrDefaultAsync();
+        return p == null ? NotFound() : Ok(p);
     }
     [HttpGet("resumen")]
     public async Task<IActionResult> Resumen() {

@@ -10,17 +10,17 @@ using Microsoft.EntityFrameworkCore;
 namespace KimarApi.Controllers;
 
 public record RecepcionFoto(string ContentType, string ContenidoBase64);
-public record NuevaRecepcion(Guid OperacionId, Guid ClienteId, DateOnly Fecha, decimal Monto, string FormaPago, string? Observaciones, RecepcionFoto? Foto);
-public record ConfirmarRecepcion(string Version, List<AplicacionPagoRequest> Imputaciones, Guid? PagoExistenteId = null);
+public record NuevaRecepcion(Guid OperacionId, Guid ClienteId, DateOnly Fecha, decimal Monto, string FormaPago, string? Observaciones, RecepcionFoto? Foto, TimeOnly? Hora = null, List<RecepcionFoto>? Archivos = null);
+public record ConfirmarRecepcion(string? Version = null, List<AplicacionPagoRequest>? Imputaciones = null, Guid? PagoExistenteId = null);
 public record AnularRecepcion(string Motivo);
 
 [ApiController, Route("api/recepciones-pago"), Authorize(Roles = Roles.Comercial)]
-public class RecepcionesPagoController(KimarDbContext db, VentaService ventas) : ControllerBase
+public class RecepcionesPagoController(KimarDbContext db) : ControllerBase
 {
     private Guid UsuarioId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private bool Gestion => User.FindFirst("rol")?.Value is "admin" or "gestor";
     private IQueryable<RecepcionPago> Consulta => db.RecepcionesPago.Where(r => Gestion || r.ReceptorId == UsuarioId);
-    private static object Map(RecepcionPago r) => new { r.Id, r.Numero, r.ClienteId, r.ClienteNombre, r.ReceptorId, r.ReceptorNombre, r.Fecha, r.Creado, r.Monto, r.FormaPago, r.Observaciones, r.Estado, r.ConfirmadorNombre, r.Confirmado, r.AnuladorNombre, r.Anulado, r.MotivoAnulacion, r.PagoId, tieneFoto = r.Foto != null };
+    private object Map(RecepcionPago r) => new { r.Id, r.Numero, r.ClienteId, r.ClienteNombre, r.ReceptorId, r.ReceptorNombre, r.Fecha, r.Hora, r.Creado, r.Monto, r.FormaPago, r.Observaciones, r.Estado, r.ConfirmadorNombre, r.Confirmado, r.AnuladorNombre, r.Anulado, r.MotivoAnulacion, r.PagoId, tieneFoto = r.Foto != null || db.RecepcionPagoArchivos.Any(a => a.RecepcionPagoId == r.Id) };
     private async Task Bloquear() => await db.Database.ExecuteSqlRawAsync("LOCK TABLE \"Ventas\", \"ItemsVenta\", \"Cobranzas\", \"Vendedores\", \"PagosCliente\", \"RecepcionesPago\" IN SHARE ROW EXCLUSIVE MODE");
     private Task<List<Cobranza>> Deudas(Guid cliente) => db.Cobranzas.Include(c => c.Venta).Include(c => c.Imputaciones).Where(c => c.ClienteId == cliente && c.Estado != "cancelado" && c.Venta != null && c.Venta.CreditoAplicado == 0).ToListAsync();
     private static string Version(List<Cobranza> deudas) => ComisionService.Hash(deudas.OrderBy(c => c.Id).Select(c => new { c.Id, saldo = CobranzaRules.Saldo(c) }));
@@ -44,7 +44,7 @@ public class RecepcionesPagoController(KimarDbContext db, VentaService ventas) :
         var medios = await q.GroupBy(r => r.FormaPago).Select(g => new { medio = g.Key, importe = g.Sum(r => r.Monto) }).ToListAsync();
         var orden = estado == "pendiente" ? q.OrderBy(r => r.Fecha).ThenBy(r => r.Numero) : q.OrderByDescending(r => r.Confirmado ?? r.Anulado ?? r.Creado).ThenByDescending(r => r.Numero);
         // Do not load photo payloads for lists.
-        var items = await orden.Skip((pagina - 1) * 30).Take(30).Select(r => new { r.Id, r.Numero, r.ClienteId, r.ClienteNombre, r.ReceptorId, r.ReceptorNombre, r.Fecha, r.Creado, r.Monto, r.FormaPago, r.Estado, r.ConfirmadorNombre, r.Confirmado, r.AnuladorNombre, r.Anulado, r.MotivoAnulacion, r.PagoId, tieneFoto = r.Foto != null }).ToListAsync();
+        var items = await orden.Skip((pagina - 1) * 30).Take(30).Select(r => new { r.Id, r.Numero, r.ClienteId, r.ClienteNombre, r.ReceptorId, r.ReceptorNombre, r.Fecha, r.Hora, r.Creado, r.Monto, r.FormaPago, r.Estado, r.ConfirmadorNombre, r.Confirmado, r.AnuladorNombre, r.Anulado, r.MotivoAnulacion, r.PagoId, tieneFoto = r.Foto != null || db.RecepcionPagoArchivos.Any(a => a.RecepcionPagoId == r.Id) }).ToListAsync();
         var receptores = await Consulta.Select(r => new { id = r.ReceptorId, nombre = r.ReceptorNombre }).Distinct().ToListAsync();
         return Ok(new { total, pagina, importe, pendienteGeneral, medios, items, receptores });
     }
@@ -52,15 +52,18 @@ public class RecepcionesPagoController(KimarDbContext db, VentaService ventas) :
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Detalle(Guid id) { var r = await Consulta.SingleOrDefaultAsync(r => r.Id == id); return r == null ? NotFound() : Ok(Map(r)); }
 
-    [HttpPost, RequestSizeLimit(12000000)]
+    [HttpPost, RequestSizeLimit(115000000)]
     public async Task<IActionResult> Crear(NuevaRecepcion req)
     {
         if (req.OperacionId == Guid.Empty || req.Fecha == default || req.Fecha > ComisionService.Hoy || req.Monto <= 0 || req.Monto != decimal.Round(req.Monto, 2) || req.Monto > 9999999999999999.99m || req.FormaPago is not ("efectivo" or "cheque" or "transferencia") || req.Observaciones?.Length > 500) return BadRequest(new { error = "Revisá fecha, importe y medio de pago." });
-        byte[]? foto = null;
-        if (req.Foto != null) {
-            if (req.Foto.ContentType is not ("image/jpeg" or "image/png" or "image/webp") || req.Foto.ContenidoBase64.Length > 11200000) return BadRequest(new { error = "Adjuntá una foto JPG, PNG o WebP de hasta 8 MB." });
-            try { foto = Convert.FromBase64String(req.Foto.ContenidoBase64); } catch (FormatException) { return BadRequest(new { error = "Foto inválida." }); }
-            var valida = req.Foto.ContentType switch {
+        var entradas = req.Archivos ?? (req.Foto == null ? new List<RecepcionFoto>() : [req.Foto]);
+        if (req.Archivos != null && req.Foto != null || entradas.Count > 10) return BadRequest(new { error = "Adjuntá hasta 10 fotos." });
+        var archivos = new List<RecepcionPagoArchivo>();
+        foreach (var entrada in entradas) {
+            byte[] foto;
+            if (entrada.ContentType is not ("image/jpeg" or "image/png" or "image/webp") || entrada.ContenidoBase64.Length > 11200000) return BadRequest(new { error = "Adjuntá una foto JPG, PNG o WebP de hasta 8 MB." });
+            try { foto = Convert.FromBase64String(entrada.ContenidoBase64); } catch (FormatException) { return BadRequest(new { error = "Foto inválida." }); }
+            var valida = entrada.ContentType switch {
                 "image/jpeg" => foto.Length > 3 && foto[0] == 255 && foto[1] == 216 && foto[2] == 255,
                 "image/png" => foto.Length > 8 && foto.AsSpan(0, 8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}),
                 "image/webp" => foto.Length > 12 && System.Text.Encoding.ASCII.GetString(foto, 0, 4) == "RIFF" && System.Text.Encoding.ASCII.GetString(foto, 8, 4) == "WEBP",
@@ -68,20 +71,42 @@ public class RecepcionesPagoController(KimarDbContext db, VentaService ventas) :
             };
             if (!valida) return BadRequest(new { error = "El contenido no corresponde a una imagen admitida." });
             if (foto.Length == 0 || foto.Length > 8 * 1024 * 1024) return BadRequest(new { error = "Foto inválida o demasiado grande." });
+            archivos.Add(new RecepcionPagoArchivo { Orden = archivos.Count, ContentType = entrada.ContentType, Contenido = foto });
         }
         await using var tx = await db.Database.BeginTransactionAsync(); await Bloquear();
-        var huella = ComisionService.Hash(req);
+        var huella = req.Hora == null && req.Archivos == null
+            ? ComisionService.Hash(new { req.OperacionId, req.ClienteId, req.Fecha, req.Monto, req.FormaPago, req.Observaciones, req.Foto })
+            : ComisionService.Hash(req);
         var previo = await db.RecepcionesPago.SingleOrDefaultAsync(r => r.OperacionId == req.OperacionId);
         if (previo != null) return previo.ReceptorId == UsuarioId && previo.Huella == huella ? Ok(Map(previo)) : Conflict(new { error = "Operación registrada con otros datos." });
         var cliente = await db.Clientes.SingleOrDefaultAsync(c => c.Id == req.ClienteId && c.Activo);
         if (cliente == null) return BadRequest(new { error = "Cliente no disponible." });
         if (User.FindFirst("rol")?.Value == "vendedor" && !await db.Vendedores.AnyAsync(v => v.UsuarioId == UsuarioId && v.Id == cliente.VendedorId)) return Forbid();
-        var r = new RecepcionPago { Numero = (await db.RecepcionesPago.MaxAsync(r => (long?)r.Numero) ?? 0) + 1, OperacionId = req.OperacionId, Huella = huella, ClienteId = cliente.Id, ClienteNombre = cliente.Nombre, ReceptorId = UsuarioId, ReceptorNombre = await db.Usuarios.Where(u => u.Id == UsuarioId).Select(u => u.Nombre).SingleAsync(), Fecha = req.Fecha, Monto = req.Monto, FormaPago = req.FormaPago, Observaciones = req.Observaciones, Foto = foto, FotoContentType = req.Foto?.ContentType };
-        db.RecepcionesPago.Add(r); await db.SaveChangesAsync(); await tx.CommitAsync(); return Ok(Map(r));
+        var r = new RecepcionPago { Numero = (await db.RecepcionesPago.MaxAsync(r => (long?)r.Numero) ?? 0) + 1, OperacionId = req.OperacionId, Huella = huella, ClienteId = cliente.Id, ClienteNombre = cliente.Nombre, ReceptorId = UsuarioId, ReceptorNombre = await db.Usuarios.Where(u => u.Id == UsuarioId).Select(u => u.Nombre).SingleAsync(), Fecha = req.Fecha, Hora = req.Hora ?? TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Argentina/Buenos_Aires")), Monto = req.Monto, FormaPago = req.FormaPago, Observaciones = req.Observaciones, Foto = null, FotoContentType = null };
+        db.RecepcionesPago.Add(r);
+        foreach (var archivo in archivos) { archivo.RecepcionPagoId = r.Id; db.RecepcionPagoArchivos.Add(archivo); }
+        await db.SaveChangesAsync(); await tx.CommitAsync(); return Ok(Map(r));
     }
 
     [HttpGet("{id:guid}/foto")]
     public async Task<IActionResult> Foto(Guid id) { var r = await Consulta.SingleOrDefaultAsync(r => r.Id == id); return r?.Foto == null ? NotFound() : Ok(new { contentType = r.FotoContentType, contenidoBase64 = Convert.ToBase64String(r.Foto) }); }
+
+    [HttpGet("{id:guid}/archivos")]
+    public async Task<IActionResult> Archivos(Guid id) {
+        if (!await Consulta.AnyAsync(r => r.Id == id)) return NotFound();
+        var archivos = await db.RecepcionPagoArchivos.Where(a => a.RecepcionPagoId == id).OrderBy(a => a.Orden).Select(a => new { a.Id, a.ContentType }).ToListAsync();
+        var legacy = await Consulta.Where(r => r.Id == id && r.Foto != null).Select(r => new { r.Id, ContentType = r.FotoContentType! }).SingleOrDefaultAsync();
+        if (legacy != null) archivos.Insert(0, legacy);
+        return Ok(archivos);
+    }
+
+    [HttpGet("{id:guid}/archivos/{archivoId:guid}")]
+    public async Task<IActionResult> Archivo(Guid id, Guid archivoId) {
+        if (!await Consulta.AnyAsync(r => r.Id == id)) return NotFound();
+        if (id == archivoId) return await Foto(id);
+        var a = await db.RecepcionPagoArchivos.SingleOrDefaultAsync(a => a.Id == archivoId && a.RecepcionPagoId == id);
+        return a == null ? NotFound() : Ok(new { a.ContentType, contenidoBase64 = Convert.ToBase64String(a.Contenido) });
+    }
 
     [HttpGet("{id:guid}/pdf")]
     public async Task<IActionResult> Pdf(Guid id) { var r = await db.RecepcionesPago.SingleOrDefaultAsync(r => r.Id == id && r.ReceptorId == UsuarioId); return r == null ? NotFound() : File(RecepcionPagoPdf.Render(r), "application/pdf", $"Kimar-RP-{r.Numero:D8}.pdf"); }
@@ -103,30 +128,19 @@ public class RecepcionesPagoController(KimarDbContext db, VentaService ventas) :
         if (r == null) return NotFound();
         if (r.Estado == "confirmado") return Ok(Map(r));
         if (r.Estado != "pendiente") return Conflict(new { error = "La recepción está anulada." });
-        var deudas = await Deudas(r.ClienteId);
-        if (req.PagoExistenteId.HasValue) {
-            var existente = await db.PagosCliente.SingleOrDefaultAsync(p => p.Id == req.PagoExistenteId);
-            if (existente == null || existente.ClienteId != r.ClienteId || existente.Monto != r.Monto || existente.Fecha != r.Fecha || existente.FormaPago != r.FormaPago || await db.RecepcionesPago.AnyAsync(x => x.PagoId == existente.Id)) return BadRequest(new { error = "El pago no coincide o ya está vinculado." });
-            r.PagoId = existente.Id;
-        } else {
-            if (req.Version != Version(deudas)) return Conflict(new { error = "Cambió la deuda. Revisá nuevamente la distribución." });
-            var total = req.Imputaciones.Sum(i => i.Monto);
-            if (total > r.Monto || total < 0) return BadRequest(new { error = "La distribución supera el importe." });
-            if (req.Imputaciones.Count > 0) CobranzaRules.ValidarAplicaciones(deudas, total, req.Imputaciones);
-            var pago = new PagoCliente { OperacionId = Guid.NewGuid(), Huella = ComisionService.Hash(req), ClienteId = r.ClienteId, UsuarioId = UsuarioId, Fecha = r.Fecha, FechaIngreso = ComisionService.Hoy, Monto = r.Monto, FormaPago = r.FormaPago, Observaciones = r.Observaciones, Imputaciones = req.Imputaciones.Select(i => new ImputacionPago { CobranzaId = i.CobranzaId, Monto = i.Monto, FechaAplicacion = ComisionService.Hoy, UsuarioId = UsuarioId }).ToList() };
-            db.PagosCliente.Add(pago); r.PagoId = pago.Id;
-        }
+        if (req.Imputaciones?.Count > 0 || req.PagoExistenteId.HasValue) return BadRequest(new { error = "La distribucion se realiza desde Cobranzas. Actualiza la pantalla para confirmar solo el ingreso." });
+        var pago = new PagoCliente { OperacionId = Guid.NewGuid(), Huella = ComisionService.Hash(req), ClienteId = r.ClienteId, UsuarioId = UsuarioId, Fecha = r.Fecha, FechaIngreso = ComisionService.Hoy, Monto = r.Monto, FormaPago = r.FormaPago, Observaciones = r.Observaciones };
+        db.PagosCliente.Add(pago); r.PagoId = pago.Id;
         r.Estado = "confirmado"; r.Confirmado = DateTime.UtcNow; r.ConfirmadorId = UsuarioId; r.ConfirmadorNombre = await db.Usuarios.Where(u => u.Id == UsuarioId).Select(u => u.Nombre).SingleAsync();
         await db.SaveChangesAsync();
-        foreach (var venta in deudas.Where(c => c.VentaId.HasValue).Select(c => c.VentaId!.Value).Distinct()) await ventas.RecalcularEstadoAsync(venta);
         await tx.CommitAsync(); return Ok(Map(r));
     }
 
-    [HttpPost("{id:guid}/anular"), Authorize(Roles = Roles.Gestion)]
+    [HttpPost("{id:guid}/anular")]
     public async Task<IActionResult> Anular(Guid id, AnularRecepcion req) {
         if (string.IsNullOrWhiteSpace(req.Motivo) || req.Motivo.Length > 500) return BadRequest(new { error = "Ingresá un motivo de hasta 500 caracteres." });
         await using var tx = await db.Database.BeginTransactionAsync(); await Bloquear();
-        var r = await db.RecepcionesPago.SingleOrDefaultAsync(r => r.Id == id);
+        var r = await Consulta.SingleOrDefaultAsync(r => r.Id == id);
         if (r == null) return NotFound();
         if (r.Estado == "anulado") return Ok(Map(r));
         if (r.Estado != "pendiente") return Conflict(new { error = "La recepción ya fue confirmada." });

@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using KimarApi.Controllers;
@@ -14,7 +14,7 @@ namespace KimarApi.Tests;
 public class RecepcionPagosTests
 {
     private static T Como<T>(T c, Guid user, string rol = "admin") where T:ControllerBase { c.ControllerContext = new() { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier,user.ToString()),new Claim("rol",rol),new Claim(ClaimTypes.Role,rol)],"test")) } }; return c; }
-    private static RecepcionesPagoController Controller(KimarDbContext db, Guid user, string rol="admin") => Como(new RecepcionesPagoController(db,new VentaService(db,new StockService(db))),user,rol);
+    private static RecepcionesPagoController Controller(KimarDbContext db, Guid user, string rol="admin") => Como(new RecepcionesPagoController(db),user,rol);
     private static JsonElement Json(IActionResult r) => JsonSerializer.SerializeToElement(((OkObjectResult)r).Value,new JsonSerializerOptions(JsonSerializerDefaults.Web));
     private static NuevaRecepcion Req(Fixture f, decimal monto=200) => new(Guid.NewGuid(),f.Cliente.Id,ComisionService.Hoy,monto,"efectivo",null,null);
     [TestMethod]
@@ -59,4 +59,44 @@ public class RecepcionPagosTests
         await using var f=await Fixture.Create();var c=Controller(f.Db,f.User);for(var i=0;i<31;i++)await c.Crear(Req(f,10));
         var p=Json(await c.Listar());Assert.AreEqual(31,p.GetProperty("total").GetInt32());Assert.AreEqual(30,p.GetProperty("items").GetArrayLength());Assert.AreEqual(310m,p.GetProperty("importe").GetDecimal());
     }
-}
+    [TestMethod]
+    public async Task MultiplesFotosHoraYCompatibilidad() {
+        await using var f = await Fixture.Create(); var c = Controller(f.Db, f.User);
+        var foto = new RecepcionFoto("image/png", Convert.ToBase64String(new byte[] {137,80,78,71,13,10,26,10,0}));
+        var req = Req(f) with { Hora = new TimeOnly(14,35), Archivos = [foto, foto] };
+        var id = Json(await c.Crear(req)).GetProperty("id").GetGuid();
+        await c.Crear(req);
+        Assert.AreEqual(2, await f.Db.RecepcionPagoArchivos.CountAsync());
+        Assert.AreEqual(new TimeOnly(14,35), (await f.Db.RecepcionesPago.SingleAsync()).Hora);
+        var lista = Json(await c.Archivos(id)); Assert.AreEqual(2, lista.GetArrayLength());
+        var archivoId = lista[0].GetProperty("id").GetGuid();
+        Assert.IsInstanceOfType(await c.Archivo(id, archivoId), typeof(OkObjectResult));
+        Assert.IsInstanceOfType(await Controller(f.Db, Guid.NewGuid(), "vendedor").Archivo(id, archivoId), typeof(NotFoundResult));
+        Assert.IsInstanceOfType(await c.Archivo(Guid.NewGuid(), archivoId), typeof(NotFoundResult));
+        Assert.IsInstanceOfType(await c.Crear(Req(f) with { Archivos = Enumerable.Repeat(foto,11).ToList() }), typeof(BadRequestObjectResult));
+        var legacy = new RecepcionPago { Numero = 999, OperacionId = Guid.NewGuid(), ClienteId = f.Cliente.Id, ReceptorId = f.User, Fecha = ComisionService.Hoy, Foto = Convert.FromBase64String(foto.ContenidoBase64), FotoContentType = foto.ContentType };
+        f.Db.Add(legacy); await f.Db.SaveChangesAsync();
+        Assert.AreEqual(1, Json(await c.Archivos(legacy.Id)).GetArrayLength());
+        Assert.IsInstanceOfType(await c.Archivo(legacy.Id, legacy.Id), typeof(OkObjectResult));
+        Assert.IsNull(legacy.Hora);
+    }    [TestMethod]
+    public async Task ConfirmarIngresoNoDistribuyeAunqueExistaDeuda() {
+        await using var f = await Fixture.Create();
+        f.Db.Add(new Cobranza { ClienteId=f.Cliente.Id, VentaId=f.Venta.Id, Monto=121, Fecha=ComisionService.Hoy });
+        await f.Db.SaveChangesAsync(); var c=Controller(f.Db,f.User);
+        var id=Json(await c.Crear(Req(f))).GetProperty("id").GetGuid();
+        await c.Confirmar(id,new()); await c.Confirmar(id,new());
+        Assert.AreEqual(1,await f.Db.PagosCliente.CountAsync());
+        Assert.AreEqual(0,await f.Db.ImputacionesPago.CountAsync());
+        Assert.AreEqual("confirmado",(await f.Db.RecepcionesPago.SingleAsync()).Estado);
+    }
+    [TestMethod]
+    public async Task ReceptorPuedeAnularSoloPropiosSinConfirmar() {
+        await using var f=await Fixture.Create(); var gestion=Controller(f.Db,f.User);
+        var id=Json(await gestion.Crear(Req(f))).GetProperty("id").GetGuid();
+        Assert.IsInstanceOfType(await Controller(f.Db,Guid.NewGuid(),"vendedor").Anular(id,new("Error")),typeof(NotFoundResult));
+        var receptor=Controller(f.Db,f.User,"vendedor");
+        Assert.IsInstanceOfType(await receptor.Anular(id,new(" ")),typeof(BadRequestObjectResult));
+        Assert.IsInstanceOfType(await receptor.Anular(id,new("Importe equivocado")),typeof(OkObjectResult));
+        Assert.AreEqual("Importe equivocado",(await f.Db.RecepcionesPago.SingleAsync()).MotivoAnulacion);
+    }}

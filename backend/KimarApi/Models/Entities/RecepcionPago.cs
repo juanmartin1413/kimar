@@ -13,6 +13,7 @@ public class RecepcionPago
     public Guid ReceptorId { get; set; }
     [MaxLength(300)] public string ReceptorNombre { get; set; } = "";
     public DateOnly Fecha { get; set; }
+    public TimeOnly? Hora { get; set; }
     public DateTime Creado { get; set; } = DateTime.UtcNow;
     public decimal Monto { get; set; }
     [MaxLength(20)] public string FormaPago { get; set; } = "efectivo";

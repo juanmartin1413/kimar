@@ -24,11 +24,11 @@ export default function InternoLayout({ children }: { children: React.ReactNode 
   if (isInitializing || !usuario || fueraDeAlcance) return null
 
   return (
-    <div className="flex h-screen bg-[oklch(0.97_0.01_240)]">
+    <div className="fixed inset-0 flex h-dvh overflow-hidden bg-[oklch(0.97_0.01_240)]">
       <InternalSidebar />
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <InternalTopBar />
-        <main className="flex-1 overflow-auto p-4 md:p-6"><Suspense fallback={<p>Cargando…</p>}><DataBoundary>{children}</DataBoundary></Suspense></main>
+        <main className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 md:p-6"><Suspense fallback={<p>Cargando…</p>}><DataBoundary>{children}</DataBoundary></Suspense></main>
       </div>
     </div>
   )

@@ -171,10 +171,14 @@ Funcionalidades:
 
 El módulo permite a admin, gestor, vendedor y encargado registrar recepciones vinculadas al usuario autenticado. Vendedores eligen clientes de su cartera; encargado y gestión pueden elegir cualquier cliente. Vendedor y encargado consultan sus propias recepciones; administración consulta todas.
 
-Las recepciones pendientes no afectan deuda ni comisiones. Admin/gestor confirma individualmente la recepción, incluso propia, aplicando a deudas y dejando el excedente a favor. Puede vincular una cobranza previa coincidente. Solo administración anula pendientes con motivo. Confirmadas y anuladas permanecen en historial; no se editan ni eliminan.
+Las recepciones pendientes no afectan deuda ni comisiones. Admin/gestor confirma individualmente el ingreso, incluso propio, sin distribuir. La distribución se realiza después desde Cobranzas. Administración o el propio receptor pueden anular recepciones todavía no confirmadas, con motivo. Confirmadas y anuladas permanecen en historial; no se editan ni eliminan.
 
 La constancia RP tiene numeración única, datos originales y PDF con marca Kimar. Solo el receptor puede descargarla o compartirla. Las fotos se guardan junto a la recepción en PostgreSQL para garantizar atomicidad del alta y evitar archivos huérfanos; tienen acceso autenticado y límite de 8 MB. Esto difiere del almacenamiento en disco utilizado por otros adjuntos.
 
 Cobranzas permite aplicar anticipos manualmente. Las aplicaciones tienen identidad de operación, usuario y fecha; no generan otro ingreso. Los indicadores de caja usan pagos completos por fecha de ingreso y las comisiones usan fecha de aplicación. Las recepciones y aplicaciones aparecen en Trazabilidad.
 
 Migraciones: RecepcionPagos y AplicacionesSaldoCliente. Se conservan fechas históricas cuando no existe fecha explícita de ingreso/aplicación. Las pruebas de integración requieren KIMAR_TEST_DB apuntando a PostgreSQL aislado; cada fixture crea su propia base.
+
+Recepción de pagos: admite hasta 10 fotos (8 MB por imagen), con eliminación individual antes de guardar y selectores de cámara/galería con el estilo de entregas. La hora de recepción se carga en horario argentino y aparece en listado, detalle y PDF. La hora de registros anteriores queda sin especificar; sus fotos siguen accesibles. Migración: RecepcionMultiplesArchivosYHora.
+
+Actualización del circuito de recepción: los estados visibles son Recibido, Confirmado y Anulado (el valor interno pendiente representa Recibido). El receptor puede anular sus propios recibidos con motivo; gestión puede anular cualquier recibido. Confirmar ingreso nunca distribuye: crea un único pago disponible. Cobranzas muestra Pagos a distribuir y abre el formulario de Nueva cobranza precargado en modo distribución de un pago existente, sin volver a registrar el ingreso. No hay actualización periódica ni por foco; Buscar aplica filtros y Actualizar recarga manualmente. Descargar y Compartir están disponibles para el receptor en filas y detalle. Compartir prepara el PDF para el selector del teléfono; en equipos sin soporte descarga e indica adjuntarlo manualmente por WhatsApp.

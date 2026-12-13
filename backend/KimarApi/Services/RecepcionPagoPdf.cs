@@ -56,9 +56,10 @@ public static class RecepcionPagoPdf
         Lines("RECIBIDO POR: " + recepcion.ReceptorNombre, true);
         Lines("IMPORTE: " + Peso(recepcion.Monto), true);
         Lines("MEDIO: " + recepcion.FormaPago);
+        Lines("RECEPCIÓN: " + recepcion.Fecha.ToString("dd/MM/yyyy") + " " + (recepcion.Hora?.ToString("HH:mm") ?? "(hora no registrada)"));
         Lines("REGISTRADO: " + recepcion.Creado.AddHours(-3).ToString("dd/MM/yyyy HH:mm") + " (Argentina)");
         y -= 20;
-        Lines("ESTADO: " + recepcion.Estado.ToUpperInvariant(), true);
+        Lines("ESTADO: " + (recepcion.Estado == "pendiente" ? "RECIBIDO" : recepcion.Estado.ToUpperInvariant()), true);
         if (recepcion.Confirmado.HasValue) Lines("Confirmado por: " + recepcion.ConfirmadorNombre + " - " + recepcion.Confirmado.Value.AddHours(-3).ToString("dd/MM/yyyy HH:mm"));
         if (recepcion.Estado == "anulado") Lines("ANULADA: " + recepcion.MotivoAnulacion, true);
         if (!string.IsNullOrWhiteSpace(recepcion.Observaciones)) Lines("Observaciones: " + recepcion.Observaciones);

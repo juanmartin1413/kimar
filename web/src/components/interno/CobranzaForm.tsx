@@ -11,13 +11,14 @@ import { EstadoCuentaCliente } from './EstadoCuentaCliente'
 import { DocumentosVenta } from './DocumentosVenta'
 import { ComprobantesPagoSelector } from './ComprobantesPagoSelector'
 
-export function CobranzaForm({ initial, onDone, onBusy }: { initial?: Cobranza; onDone: () => void; onBusy: (busy: boolean) => void }) {
-  const { data, registrarPago, subirAdjunto } = useData()
-  const [clienteId, setCliente] = useState(initial?.clienteId ?? '')
-  const [monto, setMonto] = useState(initial ? String(initial.monto) : '')
-  const [fecha, setFecha] = useState(today())
-  const [formaPago, setForma] = useState<FormaPago>('efectivo')
-  const [observaciones, setObservaciones] = useState('')
+export type PagoDistribuir = {id:string;clienteId:string;clienteNombre:string;fecha:string;disponible:number;formaPago:FormaPago;observaciones?:string}
+export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobranza; pago?: PagoDistribuir; onDone: () => void; onBusy: (busy: boolean) => void }) {
+  const { data, registrarPago, subirAdjunto, refrescarCobros } = useData()
+  const [clienteId, setCliente] = useState(pago?.clienteId ?? initial?.clienteId ?? '')
+  const [monto, setMonto] = useState(pago ? String(pago.disponible) : initial ? String(initial.monto) : '')
+  const [fecha, setFecha] = useState(pago?.fecha ?? today())
+  const [formaPago, setForma] = useState<FormaPago>(pago?.formaPago ?? 'efectivo')
+  const [observaciones, setObservaciones] = useState(pago?.observaciones ?? '')
   const [preview, setPreview] = useState<PreviewPago | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [savedId, setSavedId] = useState('')
@@ -27,13 +28,14 @@ export function CobranzaForm({ initial, onDone, onBusy }: { initial?: Cobranza; 
   const pending = useRef<ConfirmarPagoPayload | null>(null)
   const [uncertain, setUncertain] = useState(false)
   const field = 'w-full border rounded-lg px-3 py-2 text-sm'
-  const valid = preview && distribucionValida(preview.deudas, Number(monto))
+  const aplicado = preview?.deudas.reduce((n,d)=>n+d.aplicar,0) ?? 0
+  const valid = preview && distribucionValida(preview.deudas, pago ? aplicado : Number(monto)) && (!pago || aplicado <= pago.disponible)
   function lock(value: boolean) { gate.current = value; setBusy(value); onBusy(value) }
   async function proponer() {
     if (gate.current) return
     lock(true); setError(''); setPreview(null)
     try {
-      setPreview(await api.post<PreviewPago>('/api/cobranzas/previsualizar', { clienteId, monto: Number(monto), prioridadId: initial?.clienteId === clienteId ? initial.id : null }))
+      setPreview(await api.post<PreviewPago>(pago ? `/api/saldos-cliente/${pago.id}/previsualizar` : '/api/cobranzas/previsualizar', { clienteId, monto: Number(monto), prioridadId: initial?.clienteId === clienteId ? initial.id : null }))
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo calcular la distribución.') }
     finally { lock(false) }
   }
@@ -48,14 +50,15 @@ export function CobranzaForm({ initial, onDone, onBusy }: { initial?: Cobranza; 
       if (!id) {
         pending.current ??= { operacionId: crypto.randomUUID(), clienteId, fecha, monto: Number(monto), formaPago, observaciones,
           version: preview!.version, imputaciones: preview!.deudas.filter(d => d.aplicar > 0).map(d => ({ cobranzaId: d.cobranzaId, monto: d.aplicar })) }
-        const result = await registrarPago(pending.current)
-        id = result.id; setSavedId(id); setUncertain(false)
+        const result = pago ? await api.post<{id:string}>(`/api/saldos-cliente/${pago.id}/aplicar`, {operacionId:pending.current.operacionId,version:pending.current.version,imputaciones:pending.current.imputaciones}) : await registrarPago(pending.current)
+        id = pago?.id ?? result.id; setSavedId(id); setUncertain(false)
       }
       const restantes = [...files]
       while (restantes.length) {
         await subirAdjunto('PagoCliente', id, 'comprobante_pago', restantes[0])
         restantes.shift(); setFiles([...restantes])
       }
+      if (pago) await refrescarCobros().catch(()=>{})
       onDone()
     } catch (e) {
       const message = e instanceof Error ? e.message : 'No se pudo registrar el pago.'
@@ -70,9 +73,9 @@ export function CobranzaForm({ initial, onDone, onBusy }: { initial?: Cobranza; 
     } finally { lock(false) }
   }
   return <div className="space-y-5 rounded-xl border bg-white p-5">
-    <fieldset disabled={busy || !!savedId || uncertain} className="space-y-4">
+    <fieldset disabled={busy || !!savedId || uncertain || !!pago} className="space-y-4">
       <label className="block text-sm">Cliente *<select className={field} value={clienteId} onChange={e => { setCliente(e.target.value); setPreview(null) }}>
-        <option value="">Seleccionar…</option>{data.clientes.filter(c => c.activo).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+        {pago && !data.clientes.some(c=>c.id===pago.clienteId) && <option value={pago.clienteId}>{pago.clienteNombre}</option>}<option value="">Seleccionar…</option>{data.clientes.filter(c => c.activo).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
       </select></label>
       <EstadoCuentaCliente clienteId={clienteId} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -84,7 +87,7 @@ export function CobranzaForm({ initial, onDone, onBusy }: { initial?: Cobranza; 
       </select></label>
       <label className="block text-sm">Observaciones<textarea maxLength={500} className={field} value={observaciones} onChange={e => setObservaciones(e.target.value)} /></label>
     </fieldset>
-    <ComprobantesPagoSelector files={files} onChange={setFiles} disabled={busy} />
+    {!pago && <ComprobantesPagoSelector files={files} onChange={setFiles} disabled={busy} />}
     <fieldset disabled={busy || !!savedId || uncertain} className="space-y-4">
       <button type="button" disabled={!clienteId || !(Number(monto) > 0) || !fecha} className="rounded-lg border px-4 py-2 text-blue-800 disabled:opacity-50" onClick={proponer}>Calcular distribución</button>
       {preview && <div className="space-y-2">
@@ -99,11 +102,12 @@ export function CobranzaForm({ initial, onDone, onBusy }: { initial?: Cobranza; 
         {!valid && <p role="alert" className="text-red-700">Distribuí el importe completo sin superar los saldos. Usá cero para excluir una operación.</p>}
       </div>}
     </fieldset>
+    {pago && <p>El ingreso ya fue confirmado. Distribuirlo no registra dinero nuevamente. Sin distribuir: {dinero(pago.disponible-aplicado)}.</p>}
     {savedId && <p className="text-green-800">Pago registrado. {files.length > 0 ? `${files.length} comprobante(s) pendiente(s) de carga.` : ''}</p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     {uncertain && <p className="text-sm">No se pudo confirmar la respuesta. Reintentá con los mismos datos para recuperar el resultado sin duplicar el pago.</p>}
     <WorkActions><strong className="mr-auto">Monto recibido: {dinero(Number(monto) || 0)}</strong><button data-work-change type="button" disabled={busy || (!savedId && (!valid || !fecha))} onClick={confirmar} className="rounded-lg bg-blue-800 text-white px-4 py-2 disabled:opacity-50">
-      {busy ? 'Procesando…' : savedId ? (files.length ? 'Reintentar comprobantes' : 'Finalizar') : uncertain ? 'Reintentar confirmación' : 'Confirmar distribución y registrar pago'}
+      {busy ? 'Procesando…' : savedId ? (files.length ? 'Reintentar comprobantes' : 'Finalizar') : uncertain ? 'Reintentar confirmación' : pago ? 'Confirmar distribución' : 'Confirmar distribución y registrar pago'}
     </button></WorkActions>
     {savedId && !busy && <button type="button" className="ml-3 underline" onClick={onDone}>Cerrar y completar adjuntos después</button>}
   </div>

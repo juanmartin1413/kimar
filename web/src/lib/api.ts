@@ -49,6 +49,7 @@ export const api = {
       try { await navigator.share({ files: [file], title: 'Constancia Kimar' }); return } catch (e) { if ((e as Error).name === 'AbortError') return }
     }
     const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+    notificar('PDF descargado. Abrí WhatsApp y adjuntá el archivo al contacto elegido.', 'warning')
   },
   download: async (path: string, filename: string) => {
     const token = localStorage.getItem('kimar_token')

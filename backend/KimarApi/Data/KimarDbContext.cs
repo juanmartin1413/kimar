@@ -23,6 +23,7 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     public DbSet<Venta> Ventas => Set<Venta>();
     public DbSet<ItemVenta> ItemsVenta => Set<ItemVenta>();
     public DbSet<AplicacionSaldo> AplicacionesSaldo => Set<AplicacionSaldo>();
+    public DbSet<RecepcionPagoArchivo> RecepcionPagoArchivos => Set<RecepcionPagoArchivo>();
     public DbSet<RecepcionPago> RecepcionesPago => Set<RecepcionPago>();
     public DbSet<PagoCliente> PagosCliente => Set<PagoCliente>();
     public DbSet<ImputacionPago> ImputacionesPago => Set<ImputacionPago>();
@@ -46,6 +47,8 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
+        model.Entity<RecepcionPagoArchivo>().HasOne<RecepcionPago>().WithMany().HasForeignKey(a => a.RecepcionPagoId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RecepcionPagoArchivo>().HasIndex(a => new { a.RecepcionPagoId, a.Orden }).IsUnique();
         model.Entity<RecepcionPago>().HasIndex(r => r.Numero).IsUnique();
         model.Entity<RecepcionPago>().HasIndex(r => r.OperacionId).IsUnique();
         model.Entity<RecepcionPago>().HasIndex(r => r.PagoId).IsUnique();
