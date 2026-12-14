@@ -99,9 +99,14 @@ public class EnviosComprobantesTests
         await Assert.ThrowsExceptionAsync<EnvioOcupado>(() => service.SolicitarAsync(c.Id, copia, f.User, default));
         await service.SolicitarAsync(c.Id, copia with { Confirmado = segunda.SolicitudId }, f.User, default);
         await service.ProcesarAsync(c.Id, default);
-        StringAssert.Contains(fake.Mensajes.Last().Texto, "una copia");
+        StringAssert.Contains(fake.Mensajes.Last().Html, "una copia");
         foreach (var mensaje in fake.Mensajes)
-            StringAssert.Contains(mensaje.Texto, "El remito de esta venta es el N.º 0001-00002858.");
+        {
+            StringAssert.Contains(mensaje.Asunto, "Remito 0001-00002858");
+            StringAssert.Contains(mensaje.Html, "N.º 0001-00002858");
+            StringAssert.Contains(mensaje.Html, "correspondiente a la venta del");
+            StringAssert.Contains(mensaje.Html, "kimar-firma-email.png");
+        }
         CollectionAssert.AreEqual(await File.ReadAllBytesAsync(Path.Combine(f.Config.StorageRoot, c.RutaPdf!)), fake.Mensajes.Last().Pdf);
         Assert.AreEqual("cliente@example.invalid", f.Cliente.Email);
     }

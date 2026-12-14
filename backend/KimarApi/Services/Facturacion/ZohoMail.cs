@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace KimarApi.Services.Facturacion;
 
-public record CorreoFiscal(string Email, string Asunto, string Texto, string Archivo, byte[] Pdf);
+public record CorreoFiscal(string Email, string Asunto, string Html, string Archivo, byte[] Pdf);
 
 public interface ICorreoFiscal
 {
@@ -67,7 +67,7 @@ public class ZohoMail(IHttpClientFactory clients, IConfiguration config) : ICorr
             attachmentName = file.GetProperty("attachmentName").GetString()
         };
         var message = new { fromAddress = $"Comprobantes KIMAR <{Remitente}>", toAddress = correo.Email, subject = correo.Asunto,
-            content = correo.Texto, mailFormat = "plaintext", attachments = new[] { attachment } };
+            content = correo.Html, mailFormat = "html", attachments = new[] { attachment } };
         await antesDeEnviar();
         using var sent = await http.PostAsJsonAsync(url, message, ct);
         // Un rechazo explícito permite reintentar. Un fallo del servidor podría ser posterior al envío.

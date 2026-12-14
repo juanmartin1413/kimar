@@ -120,15 +120,30 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
     {
         string numero = $"{c.PuntoVenta:D5}-{c.Numero:D8}";
         string tipo = c.Tipo == 3 ? "nota de crédito" : "factura";
-        string detalle = envio.CopiaDe.HasValue ? $"Te compartimos una copia de la {tipo} {numero}" : $"Te enviamos adjunta la {tipo} {numero}";
-        if (original != null) detalle += $", correspondiente a la factura {original.PuntoVenta:D5}-{original.Numero:D8}";
-        else if (!envio.CopiaDe.HasValue) detalle += c.Venta != null
-            ? $" por tu compra del {DateOnly.FromDateTime(c.Venta.FechaCreacion.AddHours(-3)):dd/MM/yyyy}"
-            : $", emitida el {c.Fecha:dd/MM/yyyy}";
+        string apertura = envio.CopiaDe.HasValue ? "Le enviamos una copia de la" : "Le enviamos adjunta la";
+        var fecha = c.Venta != null ? DateOnly.FromDateTime(c.Venta.FechaCreacion.AddHours(-3)) : c.Fecha;
+        var fechaLarga = fecha.ToString("d 'de' MMMM 'de' yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
+        string referenciaFecha = c.Venta != null ? "correspondiente a la venta del" : "emitida el";
+        string facturaOriginal = original == null ? "" : $"<p>Factura asociada: N.º {original.PuntoVenta:D5}-{original.Numero:D8}</p>";
         var remito = c.Venta?.NroRemito?.Trim();
-        if (!string.IsNullOrEmpty(remito)) detalle += $". El remito de esta venta es el N.º {remito}";
-        var texto = $"Hola, ¿cómo estás?\n\n{detalle}.\n\nSi tenés alguna consulta o necesitás que revisemos algún dato, podés responder a este correo. Con gusto te ayudamos.\n\n¡Gracias por tu compra!\nEl equipo de Kimar";
-        return new(envio.Email!, $"Tu {tipo} {numero} | Kimar", texto, $"{(c.Tipo == 3 ? "NC" : "FC")}-A-{numero}.pdf", pdf);
+        var asunto = $"{(c.Tipo == 3 ? "Nota de crédito" : "Factura")} {numero}";
+        string referenciaRemito = "";
+        if (!string.IsNullOrEmpty(remito))
+        {
+            asunto += $" · Remito {remito.ReplaceLineEndings(" ")}";
+            referenciaRemito = $"<p><strong>Remito asociado:</strong> N.º {System.Net.WebUtility.HtmlEncode(remito)}</p>";
+        }
+        var html = $"""
+            <div lang="es" style="font:16px/1.5 Arial,sans-serif;color:#173238">
+              <p>Estimado cliente,</p>
+              <p>{apertura} <strong>{tipo} N.º {numero}</strong>, {referenciaFecha} <strong>{fechaLarga}</strong>.</p>
+              {referenciaRemito}{facturaOriginal}
+              <p>Si tiene alguna consulta sobre el comprobante, puede responder a este correo. Nuestro equipo de Administración lo atenderá con gusto.</p>
+              <p>Saludos cordiales,<br><strong>Departamento de Administración</strong><br>KIMAR</p>
+              <img src="https://kimarcompany.com.ar/kimar-firma-email.png" width="480" style="display:block;width:100%;max-width:480px;height:auto" alt="KIMAR · administracion@kimarcompany.com.ar">
+            </div>
+            """;
+        return new(envio.Email!, asunto + " | KIMAR", html, $"{(c.Tipo == 3 ? "NC" : "FC")}-A-{numero}.pdf", pdf);
     }
 }
 
