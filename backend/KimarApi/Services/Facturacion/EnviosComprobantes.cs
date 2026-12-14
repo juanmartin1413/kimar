@@ -125,6 +125,8 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
         else if (!envio.CopiaDe.HasValue) detalle += c.Venta != null
             ? $" por tu compra del {DateOnly.FromDateTime(c.Venta.FechaCreacion.AddHours(-3)):dd/MM/yyyy}"
             : $", emitida el {c.Fecha:dd/MM/yyyy}";
+        var remito = c.Venta?.NroRemito?.Trim();
+        if (!string.IsNullOrEmpty(remito)) detalle += $". El remito de esta venta es el N.º {remito}";
         var texto = $"Hola, ¿cómo estás?\n\n{detalle}.\n\nSi tenés alguna consulta o necesitás que revisemos algún dato, podés responder a este correo. Con gusto te ayudamos.\n\n¡Gracias por tu compra!\nEl equipo de Kimar";
         return new(envio.Email!, $"Tu {tipo} {numero} | Kimar", texto, $"{(c.Tipo == 3 ? "NC" : "FC")}-A-{numero}.pdf", pdf);
     }

@@ -74,6 +74,7 @@ public class EnviosComprobantesTests
     public async Task ManualCoordinaConReintentoYExigeConfirmarCadaCopia()
     {
         await using var f = await Fixture.Create();
+        f.Venta.NroRemito = "0001-00002858";
         var c = await Preparar(f, "cliente@example.invalid");
         var clock = new Reloj();
         var fake = new Correo();
@@ -99,6 +100,8 @@ public class EnviosComprobantesTests
         await service.SolicitarAsync(c.Id, copia with { Confirmado = segunda.SolicitudId }, f.User, default);
         await service.ProcesarAsync(c.Id, default);
         StringAssert.Contains(fake.Mensajes.Last().Texto, "una copia");
+        foreach (var mensaje in fake.Mensajes)
+            StringAssert.Contains(mensaje.Texto, "El remito de esta venta es el N.º 0001-00002858.");
         CollectionAssert.AreEqual(await File.ReadAllBytesAsync(Path.Combine(f.Config.StorageRoot, c.RutaPdf!)), fake.Mensajes.Last().Pdf);
         Assert.AreEqual("cliente@example.invalid", f.Cliente.Email);
     }

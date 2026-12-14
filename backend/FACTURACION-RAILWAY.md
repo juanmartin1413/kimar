@@ -1,4 +1,4 @@
-﻿# Facturación SAS en Railway
+# Facturación SAS en Railway
 
 El único emisor es TESOROS MARINOS (SAS), CUIT 30-71971748-5. Los PDF mantienen el logo de KIMAR. La operación oficial comenzará con una base nueva, sin continuidad de las pruebas del dueño.
 
@@ -15,7 +15,7 @@ El switch cambia solo el ambiente de la SAS. El ambiente guardado en base preval
 
 ## Correo de comprobantes
 
-1. En Zoho Mail Admin Console → Usuarios → Agregar, crear `comprobantes@kimarcompany.com.ar` como usuario. En Zoho One, usar el panel de administración de Zoho One. Iniciar sesión en la casilla y configurar el nombre visible **Comprobantes · Kimar**. [Alta de usuarios](https://www.zoho.com/mail/help/adminconsole/adding-users.html)
+1. En Zoho Mail Admin Console → Usuarios → Agregar, crear `comprobantes@kimarcompany.com.ar` como usuario. En Zoho One, usar el panel de administración de Zoho One. Iniciar sesión en la casilla y abrir **Configuración → Enviar correo como**, editar el remitente y guardar **Comprobantes KIMAR** en el campo de nombre visible. [Alta de usuarios](https://www.zoho.com/mail/help/adminconsole/adding-users.html)
 2. En la consola de administración de Zoho Mail, abrir **Grupos → Agregar**. Crear el grupo de distribución `consultas-comprobantes@kimarcompany.com.ar`, seleccionar **Todos / Everyone** para que pueda recibir respuestas de clientes externos y agregar como miembros a `comprobantes@kimarcompany.com.ar` y `administracion@kimarcompany.com.ar`. Desde una dirección externa, escribir al grupo y verificar que ambas casillas reciben el mensaje. [Grupos de distribución de Zoho](https://www.zoho.com/mail/help/adminconsole/creating-groups.html)
 
    Entrar al correo de **Comprobantes**, abrir el engranaje → **Cuentas de correo**, seleccionar la cuenta principal y buscar **Dirección de respuesta / Reply-To**. Si el ajuste aparece bajo **Enviar correo como**, editar el remitente Comprobantes. Ingresar la dirección del grupo y completar la verificación que envíe Zoho. El cliente podrá usar **Responder**. Los mensajes escritos directamente a Comprobantes seguirán llegando a esa casilla. La API documenta el ajuste a nivel de cuenta. La prueba del paso 5 verifica que Zoho lo aplique también a los mensajes con PDF enviados por Kimar. [Configuración de Reply-To](https://www.zoho.com/mail/help/api/put-update-reply-to-address.html)
