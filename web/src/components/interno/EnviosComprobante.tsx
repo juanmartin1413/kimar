@@ -1,6 +1,8 @@
 'use client'
 
+import { Mail, Send, Check, Clock, CircleAlert } from 'lucide-react'
 import { FormEvent, useEffect, useRef, useState } from 'react'
+import { notificar } from '@/lib/notificaciones'
 import { api } from '@/lib/api'
 import { ComprobanteFiscal } from '@/lib/facturacion'
 import { QueryState, useApiQuery } from './QueryState'
@@ -35,32 +37,62 @@ function descripcion(e: Envio, tipo: string) {
   }
 }
 
-export function EnviosComprobante({ c }: { c: ComprobanteFiscal }) {
-  const url = '/api/facturacion/' + c.id + '/envios'
-  const [version, refresh] = useState(0)
-  const query = useApiQuery<{ email?: string; pdfDisponible: boolean; historial: Envio[] }>(url, version)
-  const [paso, setPaso] = useState<'cerrado' | 'confirmar' | 'email'>('cerrado')
-  const [previo, setPrevio] = useState<Envio>()
-  const [email, setEmail] = useState('')
-  const [solicitud, setSolicitud] = useState('')
+export interface ResumenEnvio {
+  automaticoEnviado: boolean
+  ultimo: Pick<Envio, 'estado' | 'email' | 'intentoAutomatico'>
+}
+
+const botonBase = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60'
+const primario = botonBase + ' bg-blue-700 text-white shadow-sm hover:bg-blue-800'
+const secundario = botonBase + ' border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+
+export function BotonCorreo({ tipo, onClick, disabled, abierto }: { tipo: number; onClick: () => void; disabled?: boolean; abierto?: boolean }) {
+  return <button type="button" onClick={onClick} disabled={disabled} aria-expanded={abierto}
+    className={botonBase + ' border border-blue-200 bg-blue-50 text-blue-800 hover:border-blue-400 hover:bg-blue-100'}>
+    <Mail size={16} aria-hidden="true" />Enviar {tipo === 3 ? 'nota de crédito' : 'factura'} por email
+  </button>
+}
+
+export function EstadoCorreo({ resumen }: { resumen?: ResumenEnvio }) {
+  const intento = resumen?.ultimo
+  let texto = 'Email sin envío registrado'
+  let color = 'bg-slate-100 text-slate-600'
+  let Icono = Mail
+  if (intento?.estado === 'enviado') {
+    texto = intento.intentoAutomatico ? 'Email enviado automáticamente' : 'Email enviado manualmente'
+    color = 'bg-emerald-50 text-emerald-800'
+    Icono = Check
+  } else if (intento?.estado === 'sin_email') {
+    texto = 'Sin email registrado al emitir'
+  } else if (intento?.estado === 'en_curso' || intento?.estado === 'pendiente') {
+    texto = intento.estado === 'en_curso' ? 'Enviando email' : (intento.intentoAutomatico ?? 0) > 1 ? 'Reintento de email pendiente' : 'Email pendiente'
+    color = 'bg-amber-50 text-amber-900'
+    Icono = Clock
+  } else if (intento?.estado === 'fallido' || intento?.estado === 'sin_confirmar') {
+    texto = intento.estado === 'fallido' ? 'Falló el envío por email' : 'Envío de email sin confirmar'
+    color = 'bg-red-50 text-red-800'
+    Icono = CircleAlert
+  }
+  return <div className="flex max-w-full flex-wrap items-center gap-2">
+    <span title={intento?.email || undefined} className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ' + color}>
+      <Icono size={14} aria-hidden="true" />{texto}
+    </span>
+    {resumen?.automaticoEnviado && !(intento?.estado === 'enviado' && intento.intentoAutomatico) &&
+      <span className="text-xs font-medium text-emerald-800">Original enviado automáticamente</span>}
+  </div>
+}
+
+interface DatosCorreo { email?: string; pdfDisponible: boolean; historial: Envio[] }
+
+function FormularioCorreo({ c, datos, cerrar, enviado }: { c: ComprobanteFiscal; datos: DatosCorreo; cerrar: () => void; enviado: () => void }) {
+  const [previo] = useState(() => datos.historial.find(e => ['enviado', 'sin_confirmar'].includes(e.estado)))
+  const [confirmado, confirmar] = useState(!previo)
+  const [email, setEmail] = useState(datos.email || '')
+  const [solicitud] = useState(() => crypto.randomUUID())
   const [ocupado, setOcupado] = useState(false)
   const enviando = useRef(false)
   const [error, setError] = useState('')
   const tipo = c.tipo === 3 ? 'nota de crédito' : 'factura'
-  const datos = query.data
-  const ultimo = datos?.historial.find(e => ['enviado', 'sin_confirmar'].includes(e.estado))
-  useEffect(() => {
-    const timer = window.setInterval(() => refresh(v => v + 1), 10000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  function abrir() {
-    setError('')
-    setPrevio(ultimo)
-    setEmail(datos?.email || '')
-    setSolicitud(crypto.randomUUID())
-    setPaso(ultimo ? 'confirmar' : 'email')
-  }
 
   async function enviar(event: FormEvent) {
     event.preventDefault()
@@ -69,43 +101,65 @@ export function EnviosComprobante({ c }: { c: ComprobanteFiscal }) {
     setOcupado(true)
     setError('')
     try {
-      await api.post(url, { solicitudId: solicitud, email: email.trim(), confirmado: previo?.id })
-      setPaso('cerrado')
+      await api.post('/api/facturacion/' + c.id + '/envios', { solicitudId: solicitud, email: email.trim(), confirmado: previo?.id })
+      enviado()
     } catch (e) {
       const failure = e as Error & { status?: number }
-      setError(failure.message)
-      if (failure.status === 409) setPaso('cerrado')
+      if (failure.status === 409) {
+        notificar(failure.message, 'warning')
+        cerrar()
+      } else setError(failure.message)
     } finally {
-      refresh(v => v + 1)
       enviando.current = false
       setOcupado(false)
     }
   }
+  return <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+    {previo && !confirmado ? <div className="space-y-3">
+      <p className="break-words text-sm text-slate-800">{previo.estado === 'enviado'
+        ? `Ya enviamos esta ${tipo} de ${c.datos.receptor.razonSocial} a ${previo.email}. ¿Querés enviar otra copia?`
+        : `El envío a ${previo.email} quedó sin confirmar. ¿Revisaste Enviados y querés enviar otra copia?`}</p>
+      <div className="flex flex-wrap gap-2"><button type="button" className={primario} onClick={() => confirmar(true)}>Sí, enviar otra copia</button>
+        <button type="button" className={secundario} onClick={cerrar}>Cancelar</button></div>
+    </div> : <form onSubmit={enviar} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800">Email del destinatario
+        <input type="email" required autoFocus maxLength={254} value={email} disabled={ocupado} placeholder="nombre@empresa.com"
+          className="mt-1.5 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900 placeholder:text-slate-500 focus:border-blue-600 focus:outline-2 focus:outline-blue-600"
+          onChange={e => setEmail(e.target.value)} />
+      </label>
+      <div className="flex gap-2"><button type="submit" className={primario + ' min-h-11 flex-1'} disabled={ocupado}><Send size={16} aria-hidden="true" />{ocupado ? 'Enviando…' : 'Enviar'}</button>
+        <button type="button" className={secundario + ' min-h-11'} disabled={ocupado} onClick={cerrar}>Cancelar</button></div>
+    </form>}
+    {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
+  </div>
+}
 
-  return <section className="space-y-3 rounded-lg border p-4">
-    <h2 className="font-semibold">Envíos por email</h2>
+export function EnviosComprobante({ c, enFila }: { c: ComprobanteFiscal; enFila?: () => void }) {
+  const [version, refresh] = useState(0)
+  const query = useApiQuery<DatosCorreo>('/api/facturacion/' + c.id + '/envios', version)
+  const [abierto, abrir] = useState(!!enFila)
+  useEffect(() => {
+    if (enFila) return
+    const timer = window.setInterval(() => refresh(v => v + 1), 10000)
+    return () => window.clearInterval(timer)
+  }, [enFila])
+  const datos = query.data
+  function cerrar() {
+    abrir(false)
+    if (enFila) enFila()
+    else refresh(v => v + 1)
+  }
+  const enCurso = datos?.historial.some(e => e.estado === 'en_curso' || (e.estado === 'pendiente' && !e.intentoAutomatico))
+  return <section className={enFila ? 'min-w-0' : 'space-y-3 rounded-xl border border-slate-200 bg-white p-4'}>
+    {!enFila && <h2 className="font-semibold">Envíos por email</h2>}
     <QueryState loading={!datos && query.loading} error={query.error} retry={query.retry}>
       {datos && <>
-        {datos.historial.length ? <ul className="space-y-1 text-sm" aria-live="polite">{datos.historial.map(e =>
-          <li key={e.id}>{descripcion(e, tipo)}</li>)}</ul> : <p>Sin envíos registrados en Kimar.</p>}
-        {paso === 'cerrado' && datos.pdfDisponible && <button type="button" className="rounded border px-3 py-2"
-          disabled={query.loading || datos.historial.some(e => e.estado === 'en_curso' || (e.estado === 'pendiente' && !e.intentoAutomatico))}
-          onClick={abrir}>Enviar {tipo} por email</button>}
-        {paso === 'confirmar' && previo && <div className="space-y-2">
-          <p>{previo.estado === 'enviado'
-            ? `Ya enviamos esta ${tipo} de ${c.datos.receptor.razonSocial} a ${previo.email}. ¿Querés enviar otra copia?`
-            : `El envío a ${previo.email} quedó sin confirmar. ¿Revisaste Enviados y querés enviar otra copia?`}</p>
-          <button type="button" className="mr-4 underline" onClick={() => setPaso('cerrado')}>Cancelar</button>
-          <button type="button" className="rounded border px-3 py-2" onClick={() => setPaso('email')}>Sí, enviar otra copia</button>
-        </div>}
-        {paso === 'email' && <form onSubmit={enviar} className="flex flex-wrap items-end gap-3">
-          <label>Email del destinatario<input type="email" required autoFocus maxLength={254} value={email} disabled={ocupado}
-            className="block rounded border px-3 py-2" onChange={e => setEmail(e.target.value)} /></label>
-          <button className="rounded border px-3 py-2" disabled={ocupado}>Enviar</button>
-          <button type="button" className="underline" disabled={ocupado} onClick={() => setPaso('cerrado')}>Cancelar</button>
-        </form>}
+        {!enFila && (datos.historial.length ? <ul className="space-y-1 break-words text-sm" aria-live="polite">{datos.historial.map(e =>
+          <li key={e.id}>{descripcion(e, c.tipo === 3 ? 'nota de crédito' : 'factura')}</li>)}</ul> : <p className="text-sm text-slate-600">Sin envíos registrados en Kimar.</p>)}
+        {!abierto && datos.pdfDisponible && <BotonCorreo tipo={c.tipo} disabled={enCurso} onClick={() => abrir(true)} />}
+        {abierto && (enCurso || !datos.pdfDisponible ? <p role="status" className="text-sm text-slate-700">{enCurso ? 'Ya hay un envío en curso.' : 'El PDF todavía no está disponible.'}</p>
+          : <FormularioCorreo c={c} datos={datos} cerrar={cerrar} enviado={() => { notificar('Envío solicitado.'); cerrar() }} />)}
       </>}
     </QueryState>
-    {error && <p role="alert">{error}</p>}
   </section>
 }

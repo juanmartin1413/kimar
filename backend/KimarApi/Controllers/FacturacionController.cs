@@ -103,7 +103,17 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
         var relacionados = await db.ComprobantesFiscales.AsNoTracking().Where(c =>
             (c.ComprobanteOrigenId.HasValue && ids.Contains(c.ComprobanteOrigenId.Value)) ||
             (c.ReemplazaId.HasValue && ids.Contains(c.ReemplazaId.Value))).ToListAsync();
-        return Ok(new { total, items = rows.Select(FacturacionService.Map), relacionados = relacionados.Select(FacturacionService.Map) });
+        var envios = await db.EnviosComprobantes.AsNoTracking()
+            .Where(e => ids.Contains(e.ComprobanteFiscalId) && e.Estado != "cancelado" && e.Estado != "pausado")
+            .GroupBy(e => e.ComprobanteFiscalId)
+            .Select(g => new {
+                Id = g.Key,
+                AutomaticoEnviado = g.Any(e => e.IntentoAutomatico != null && e.Estado == "enviado"),
+                Ultimo = g.OrderByDescending(e => e.Estado == "en_curso" || (e.Estado == "pendiente" && e.IntentoAutomatico == null))
+                    .ThenByDescending(e => e.Procesado ?? e.Programado).ThenByDescending(e => e.Id)
+                    .Select(e => new { e.Estado, e.Email, e.IntentoAutomatico }).First()
+            }).ToDictionaryAsync(e => e.Id);
+        return Ok(new { total, items = rows.Select(FacturacionService.Map), relacionados = relacionados.Select(FacturacionService.Map), envios });
     }
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id)

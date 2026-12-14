@@ -27,8 +27,14 @@ public class ZohoMailTests
                     result = new { data = new[] { new { primaryEmailAddress = "comprobantes@kimarcompany.com.ar", accountId = "42" } } };
                     break;
                 case "/api/accounts/42/messages/attachments":
-                    CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, await req.Content!.ReadAsByteArrayAsync(ct));
-                    result = new { data = new { attachmentName = "FC.pdf", attachmentPath = "/Mail/FC.pdf", storeName = "123" } };
+                    Assert.AreEqual("?uploadType=multipart&isInline=false", req.RequestUri.Query);
+                    Assert.AreEqual("multipart/form-data", req.Content!.Headers.ContentType!.MediaType);
+                    var part = ((MultipartFormDataContent)req.Content).Single();
+                    Assert.AreEqual("attach", part.Headers.ContentDisposition!.Name!.Trim('"'));
+                    Assert.AreEqual("FC.pdf", part.Headers.ContentDisposition.FileName!.Trim('"'));
+                    Assert.AreEqual("application/pdf", part.Headers.ContentType!.MediaType);
+                    CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, await part.ReadAsByteArrayAsync(ct));
+                    result = new { data = new[] { new { attachmentName = "FC.pdf", attachmentPath = "/Mail/FC.pdf", storeName = "123" } } };
                     break;
                 case "/api/accounts/42/messages":
                     Assert.IsTrue(Preparado);

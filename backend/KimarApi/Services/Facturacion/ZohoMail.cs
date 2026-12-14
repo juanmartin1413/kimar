@@ -57,9 +57,11 @@ public class ZohoMail(IHttpClientFactory clients, IConfiguration config) : ICorr
         var url = $"{MailUrl}/api/accounts/{cuenta}/messages";
         using var bytes = new ByteArrayContent(correo.Pdf);
         bytes.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
-        using var upload = await http.PostAsync(url + "/attachments?isInline=false&fileName=" + Uri.EscapeDataString(correo.Archivo), bytes, ct);
+        using var form = new MultipartFormDataContent();
+        form.Add(bytes, "attach", correo.Archivo);
+        using var upload = await http.PostAsync(url + "/attachments?uploadType=multipart&isInline=false", form, ct);
         upload.EnsureSuccessStatusCode();
-        var file = (await upload.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("data");
+        var file = (await upload.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("data").EnumerateArray().Single();
         var attachment = new {
             storeName = file.GetProperty("storeName").GetString(), attachmentPath = file.GetProperty("attachmentPath").GetString(),
             attachmentName = file.GetProperty("attachmentName").GetString()

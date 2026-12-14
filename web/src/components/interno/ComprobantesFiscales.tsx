@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { PdfButton } from './PdfButton'
+import { BotonCorreo, EstadoCorreo, EnviosComprobante, type ResumenEnvio } from './EnviosComprobante'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
 import { notificar } from '@/lib/notificaciones'
@@ -22,6 +23,8 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
   const router = useRouter(); const params = useSearchParams(); useListScroll()
   const { refresh, data } = useData()
   const [items, setItems] = useState<ComprobanteFiscal[]>([])
+  const [envios, setEnvios] = useState<Record<string, ResumenEnvio>>({})
+  const [correoAbierto, setCorreoAbierto] = useState<string | null>(null)
   const [relacionados, setRelacionados] = useState<ComprobanteFiscal[]>([])
   const [filtros, setFiltros] = useState(() => ({ fechaDesde: params.get('fechaDesde') ?? addDaysIso(today(), -6), fechaHasta: params.get('fechaHasta') ?? today(), clienteId: params.get('clienteId') || '', numero: params.get('numero') || '', origen: params.get('origen') || '', receptor: params.get('receptor') || '' }))
   const [aplicados, setAplicados] = useState(filtros)
@@ -48,9 +51,9 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
       if (!aplicados.fechaDesde && !aplicados.fechaHasta) query.set('todasFechas', 'true')
     }
     if (estado) query.set('estado', estado)
-    const result = await api.get<{ items: ComprobanteFiscal[]; total: number; relacionados: ComprobanteFiscal[] }>(`/api/facturacion?${query}`)
+    const result = await api.get<{ items: ComprobanteFiscal[]; total: number; relacionados: ComprobanteFiscal[]; envios: Record<string, ResumenEnvio> }>(`/api/facturacion?${query}`)
     if (current !== requestId.current) return
-    setItems(result.items); setRelacionados(result.relacionados); setTotal(result.total); setLoading(false)
+    setItems(result.items); setEnvios(result.envios ?? {}); setRelacionados(result.relacionados); setTotal(result.total); setLoading(false)
   }, [pagina, estado, ventaId, aplicados])
   useEffect(() => {
     if (!canManageData) return
@@ -118,7 +121,10 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
           <div><p className="font-bold">{c.tipo === 3 ? 'NC' : 'FC'} A · {c.numeroCompleto || 'Sin número autorizado'}</p>
             <p className="text-xs font-semibold text-slate-500">{c.origen === 'libre' ? 'Factura libre' : 'Asociada a venta'}</p>
             <p className="text-sm">{c.datos.receptor.razonSocial} · {formatFecha(c.fecha)} · {formatPeso(c.total)}</p></div>
-          <span className={`self-start rounded-full px-3 py-1 text-xs font-semibold ${fiscalStatusClass(c.estado, nc?.estado === 'autorizado')}`}>{nc?.estado === 'autorizado' ? 'Acreditada totalmente' : fiscalLabels[c.estado] || c.estado}</span>
+          <div className="flex flex-wrap items-start gap-2">
+            {c.estado === 'autorizado' && <EstadoCorreo resumen={envios[c.id]} />}
+            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${fiscalStatusClass(c.estado, nc?.estado === 'autorizado')}`}>{nc?.estado === 'autorizado' ? 'Acreditada totalmente' : fiscalLabels[c.estado] || c.estado}</span>
+          </div>
         </div>
         {c.estado !== 'autorizado' && (c.ultimoError || old) && <details className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <summary className="cursor-pointer font-medium">{['rechazado', 'requiere_atencion'].includes(c.estado) ? 'Revisar motivo' : 'Información de la emisión pendiente'}</summary>
@@ -130,12 +136,18 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
         <div className="flex flex-wrap gap-2">
           <button className={button} onClick={() => router.push(workHref('/interno/facturacion/' + c.id))}>Ver detalle</button>
           {c.pdfDisponible && <PdfButton disabled={busy} onClick={() => run(() => api.download(`/api/facturacion/${c.id}/pdf`, `${c.tipo === 3 ? 'NC' : 'FC'}-A-${c.numeroCompleto}.pdf`), 'PDF descargado')}>Descargar PDF</PdfButton>}
+          {c.estado === 'autorizado' && c.pdfDisponible && <BotonCorreo tipo={c.tipo} abierto={correoAbierto === c.id}
+            onClick={() => setCorreoAbierto(correoAbierto === c.id ? null : c.id)} />}
           {c.estado !== 'rechazado' && c.estado !== 'en_proceso' && (c.estado !== 'autorizado' || !c.pdfDisponible || c.errorPdf) && <button disabled={busy} className={button} onClick={() => run(() => api.post(`/api/facturacion/${c.id}/reintentar`), 'Reintento solicitado. El proceso continuará en segundo plano.')}>{c.estado === 'autorizado' ? 'Regenerar PDF' : 'Reintentar ahora'}</button>}
           {['rechazado', 'requiere_atencion'].includes(c.estado) && !c.numero && <button className={button} onClick={() => open(c, 'corregir')}>Corregir y confirmar</button>}
           {canManageData && c.tipo === 1 && c.estado === 'autorizado' && !nc && <button disabled={busy} className={creditButton} onClick={() => open(c, 'nc')}>Emitir NC total</button>}
           {canManageData && c.tipo === 1 && nc?.estado === 'autorizado' && nc.efectoComercial === 'correccion_fiscal' && !relacionados.some(r => r.reemplazaId === c.id) && <button disabled={busy} className={primary} onClick={() => open(c, 'reemplazar')}>Emitir factura de reemplazo</button>}
           {!ventaId && c.ventaId && <Link className={button} href={`/interno/ventas/${c.ventaId}`}>Ver venta</Link>}
         </div>
+        {correoAbierto === c.id && <EnviosComprobante c={c} enFila={() => {
+          setCorreoAbierto(null)
+          load().catch(e => setError(e.message))
+        }} />}
       </article>
     })}
     {total > 50 && <div className="flex items-center gap-3"><button className={button} disabled={pagina === 1} onClick={() => setPagina(p => p - 1)}>Anterior</button><span>Página {pagina}</span><button className={button} disabled={pagina * 50 >= total} onClick={() => setPagina(p => p + 1)}>Siguiente</button></div>}

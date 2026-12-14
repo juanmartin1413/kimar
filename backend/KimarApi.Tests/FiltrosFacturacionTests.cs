@@ -26,10 +26,19 @@ public class FiltrosFacturacionTests
         var nc = Fixture.Document(f.Venta.Id, f.Cliente.Id); nc.Tipo = 3; nc.Fecha = old.Fecha;
         nc.ComprobanteOrigenId = today.Id; nc.Estado = "autorizado";
         f.Db.AddRange(today, boundary, old, future, other, nc); await f.Db.SaveChangesAsync();
+        var instante = DateTime.UtcNow;
+        f.Db.EnviosComprobantes.AddRange(
+            new() { ComprobanteFiscalId = today.Id, IntentoAutomatico = 1, Estado = "enviado", Procesado = instante },
+            new() { ComprobanteFiscalId = today.Id, Estado = "enviado", Procesado = instante.AddMinutes(3), Email = "copia@example.invalid" },
+            new() { ComprobanteFiscalId = today.Id, IntentoAutomatico = 2, Estado = "cancelado", Programado = instante.AddHours(1) });
+        await f.Db.SaveChangesAsync();
 
         Assert.AreEqual(3, Body(await controller.Listar(null, null)).GetProperty("total").GetInt32());
         var exact = Body(await controller.Listar(null, null, clienteId: f.Cliente.Id, numero: "00001-00000123"));
         Assert.AreEqual(1, exact.GetProperty("total").GetInt32());
+        var correo = exact.GetProperty("envios").GetProperty(today.Id.ToString());
+        Assert.IsTrue(correo.GetProperty("AutomaticoEnviado").GetBoolean());
+        Assert.AreEqual("copia@example.invalid", correo.GetProperty("Ultimo").GetProperty("Email").GetString());
         Assert.AreEqual(nc.Id, exact.GetProperty("relacionados")[0].GetProperty("Id").GetGuid());
         Assert.AreEqual(2, Body(await controller.Listar(null, null, numero: "123")).GetProperty("total").GetInt32());
         Assert.AreEqual(1, Body(await controller.Listar(null, null, fechaDesde: boundary.Fecha, fechaHasta: boundary.Fecha)).GetProperty("total").GetInt32());
