@@ -66,7 +66,7 @@ public class ZohoMail(IHttpClientFactory clients, IConfiguration config) : ICorr
             storeName = file.GetProperty("storeName").GetString(), attachmentPath = file.GetProperty("attachmentPath").GetString(),
             attachmentName = file.GetProperty("attachmentName").GetString()
         };
-        var message = new { fromAddress = Remitente, toAddress = correo.Email, subject = correo.Asunto,
+        var message = new { fromAddress = $"Comprobantes KIMAR <{Remitente}>", toAddress = correo.Email, subject = correo.Asunto,
             content = correo.Texto, mailFormat = "plaintext", attachments = new[] { attachment } };
         await antesDeEnviar();
         using var sent = await http.PostAsJsonAsync(url, message, ct);

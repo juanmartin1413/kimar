@@ -41,7 +41,7 @@ public class ZohoMailTests
                     Assert.AreEqual("Zoho-oauthtoken simulado", req.Headers.Authorization!.ToString());
                     var data = await req.Content!.ReadFromJsonAsync<JsonElement>(ct);
                     Assert.AreEqual("cliente@example.invalid", data.GetProperty("toAddress").GetString());
-                    Assert.AreEqual("comprobantes@kimarcompany.com.ar", data.GetProperty("fromAddress").GetString());
+                    Assert.AreEqual("Comprobantes KIMAR <comprobantes@kimarcompany.com.ar>", data.GetProperty("fromAddress").GetString());
                     Assert.AreEqual("/Mail/FC.pdf", data.GetProperty("attachments")[0].GetProperty("attachmentPath").GetString());
                     Mensajes++;
                     result = new { status = new { code = 200 } };
