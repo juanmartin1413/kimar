@@ -1,0 +1,62 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using KimarApi.Services.Facturacion;
+using Microsoft.Extensions.Configuration;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace KimarApi.Tests;
+
+[TestClass]
+public class ZohoMailTests
+{
+    sealed class ZohoSimulado : HttpMessageHandler, IHttpClientFactory
+    {
+        public bool Preparado;
+        public int Mensajes;
+        public HttpClient CreateClient(string name) => new(this, false);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+        {
+            object result;
+            switch (req.RequestUri!.AbsolutePath)
+            {
+                case "/oauth/v2/token":
+                    result = new { access_token = "simulado", expires_in = 3600 };
+                    break;
+                case "/api/accounts":
+                    result = new { data = new[] { new { primaryEmailAddress = "comprobantes@kimarcompany.com.ar", accountId = "42" } } };
+                    break;
+                case "/api/accounts/42/messages/attachments":
+                    CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, await req.Content!.ReadAsByteArrayAsync(ct));
+                    result = new { data = new { attachmentName = "FC.pdf", attachmentPath = "/Mail/FC.pdf", storeName = "123" } };
+                    break;
+                case "/api/accounts/42/messages":
+                    Assert.IsTrue(Preparado);
+                    Assert.AreEqual("Zoho-oauthtoken simulado", req.Headers.Authorization!.ToString());
+                    var data = await req.Content!.ReadFromJsonAsync<JsonElement>(ct);
+                    Assert.AreEqual("cliente@example.invalid", data.GetProperty("toAddress").GetString());
+                    Assert.AreEqual("comprobantes@kimarcompany.com.ar", data.GetProperty("fromAddress").GetString());
+                    Assert.AreEqual("/Mail/FC.pdf", data.GetProperty("attachments")[0].GetProperty("attachmentPath").GetString());
+                    Mensajes++;
+                    result = new { status = new { code = 200 } };
+                    break;
+                default: throw new InvalidOperationException();
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(result) };
+        }
+    }
+
+    [TestMethod]
+    public async Task EnviaElAdjuntoDesdeLaCasillaAutorizada()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+            ["ZohoMail:ClientId"] = "test", ["ZohoMail:ClientSecret"] = "test", ["ZohoMail:RefreshToken"] = "test"
+        }).Build();
+        using var http = new ZohoSimulado();
+        var zoho = new ZohoMail(http, config);
+        var ok = await zoho.EnviarAsync(new("cliente@example.invalid", "Factura", "Hola", "FC.pdf", [1, 2, 3]),
+            () => { http.Preparado = true; return Task.CompletedTask; }, default);
+        Assert.IsTrue(ok);
+        Assert.AreEqual(1, http.Mensajes);
+    }
+}

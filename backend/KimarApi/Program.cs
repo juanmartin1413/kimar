@@ -67,6 +67,11 @@ builder.Services.AddScoped<FiscalProcessor>();
 builder.Services.AddScoped<FiscalPdf>();
 builder.Services.AddHttpClient<IArcaClient, ArcaClient>(client => client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddHostedService<FiscalWorker>();
+builder.Services.AddScoped<EnviosComprobantes>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpClient(nameof(ZohoMail)).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<ICorreoFiscal, ZohoMail>();
+builder.Services.AddHostedService<CorreoFiscalWorker>();
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
 var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()

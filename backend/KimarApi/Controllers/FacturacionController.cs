@@ -115,6 +115,20 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
     [HttpGet("{id:guid}/historial")]
     public async Task<IActionResult> Historial(Guid id) => Ok(await db.IntentosFiscales.Where(i => i.ComprobanteFiscalId == id)
         .OrderByDescending(i => i.Fecha).Take(100).Select(i => new { i.Fecha, i.Numero, i.Resultado, i.Detalle }).ToListAsync());
+    [HttpGet("{id:guid}/envios")]
+    public async Task<IActionResult> Envios(Guid id, [FromServices] EnviosComprobantes envios, CancellationToken ct)
+    {
+        var detail = await envios.DetalleAsync(id, ct);
+        return detail == null ? NotFound() : Ok(detail);
+    }
+
+    [HttpPost("{id:guid}/envios")]
+    public async Task<IActionResult> Enviar(Guid id, SolicitarEnvio req, [FromServices] EnviosComprobantes envios, CancellationToken ct)
+    {
+        try { await envios.SolicitarAsync(id, req, UserId, ct); }
+        catch (EnvioOcupado ex) { return Conflict(new { error = ex.Message }); }
+        return Accepted(new { id = req.SolicitudId });
+    }
     [HttpPost("{id:guid}/reintentar")]
     public async Task<IActionResult> Reintentar(Guid id)
     {

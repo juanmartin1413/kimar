@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KimarApi.Services.Facturacion;
 
-public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig config, FiscalPdf pdf, ILogger<FiscalProcessor> logger)
+public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig config, FiscalPdf pdf, ILogger<FiscalProcessor> logger,
+    IConfiguration? settings = null)
 {
     public async Task ProcessAsync(Guid id, CancellationToken ct)
     {
@@ -68,6 +69,12 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
             if (c.VentaId.HasValue)
             {
                 var venta = await db.Ventas.Include(v => v.Cobranzas).FirstAsync(v => v.Id == c.VentaId, ct);
+                if (c.Tipo == 1 && c.Origen == "venta" && c.Ambiente == "production" && settings?.GetValue<bool>("ZohoMail:Automatico") == true)
+                {
+                    var email = await db.Clientes.Where(x => x.Id == venta.ClienteId).Select(x => x.Email).SingleAsync(ct);
+                    db.EnviosComprobantes.Add(new() { ComprobanteFiscalId = c.Id, Email = email?.Trim(), IntentoAutomatico = 1,
+                        Estado = string.IsNullOrWhiteSpace(email) ? "sin_email" : "pendiente" });
+                }
                 if (c.Tipo == 1) venta.NroFactura = $"{c.PuntoVenta:D5}-{c.Numero:D8}";
                 if (c.Tipo == 3 && c.EfectoComercial == "anular_venta")
                 {

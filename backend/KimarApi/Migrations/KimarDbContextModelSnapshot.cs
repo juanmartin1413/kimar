@@ -804,6 +804,47 @@ namespace KimarApi.Migrations
                     b.ToTable("CuotasProveedor");
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.EnvioComprobante", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ComprobanteFiscalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CopiaDe")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("IntentoAutomatico")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("Procesado")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("Programado")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComprobanteFiscalId", "IntentoAutomatico")
+                        .IsUnique();
+
+                    b.HasIndex("Estado", "Programado");
+
+                    b.ToTable("EnviosComprobantes");
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.FormaPagoProveedor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2037,6 +2078,17 @@ namespace KimarApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Compromiso");
+                });
+
+            modelBuilder.Entity("KimarApi.Models.Entities.EnvioComprobante", b =>
+                {
+                    b.HasOne("KimarApi.Models.Entities.ComprobanteFiscal", "ComprobanteFiscal")
+                        .WithMany()
+                        .HasForeignKey("ComprobanteFiscalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ComprobanteFiscal");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.FormaPagoProveedor", b =>

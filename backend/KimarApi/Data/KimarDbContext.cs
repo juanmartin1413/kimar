@@ -12,6 +12,7 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     public DbSet<ComisionAplicacion> ComisionAplicaciones => Set<ComisionAplicacion>();
     public DbSet<ComprobanteFiscal> ComprobantesFiscales => Set<ComprobanteFiscal>();
     public DbSet<IntentoFiscal> IntentosFiscales => Set<IntentoFiscal>();
+    public DbSet<EnvioComprobante> EnviosComprobantes => Set<EnvioComprobante>();
     public DbSet<RenglonFiscalLibre> RenglonesFiscalesLibres => Set<RenglonFiscalLibre>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Vendedor> Vendedores => Set<Vendedor>();

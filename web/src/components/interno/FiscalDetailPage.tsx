@@ -9,6 +9,7 @@ import { WorkPage, useWorkReturn } from './WorkPage'
 import { QueryState, useApiQuery } from './QueryState'
 import { FacturaResumen } from './FacturaEditor'
 import { PdfButton } from './PdfButton'
+import { EnviosComprobante } from './EnviosComprobante'
 export default function FiscalDetailPage() {
   const { id } = useParams<{ id: string }>(); const { canManageData } = useAuth(); const [error, setError] = useState('')
   const query = useApiQuery<ComprobanteFiscal>(canManageData ? '/api/facturacion/' + id : null)
@@ -19,6 +20,7 @@ export default function FiscalDetailPage() {
   return <WorkPage title="Detalle del comprobante" fallback="/interno/facturacion"><QueryState loading={query.loading} error={query.error} retry={query.retry}>{c && <>
     <p>{fiscalLabels[c.estado] || c.estado} · {c.origen === 'libre' ? 'Factura libre' : 'Asociada a venta'}</p>
     <FacturaResumen comprobante={c} detalle />
+    {c.estado === 'autorizado' && <EnviosComprobante key={c.id} c={c} />}
     {c.motivo && <p>Motivo: {c.motivo}</p>}{c.efectoComercial && <p>Efecto: {c.efectoComercial.replaceAll('_', ' ')}</p>}
     {c.pdfDisponible && <PdfButton onClick={() => api.download('/api/facturacion/' + id + '/pdf', (c.numeroCompleto || 'Comprobante') + '.pdf').catch(e => setError(e.message))} />}
     {error && <p role="alert">{error}</p>}
