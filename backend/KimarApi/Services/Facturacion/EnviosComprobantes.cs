@@ -71,7 +71,11 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
             .OrderBy(e => e.IntentoAutomatico != null).ThenBy(e => e.Programado).ToListAsync(ct);
         var actual = pendientes.FirstOrDefault();
         if (actual == null || actual.Programado > Ahora) return;
-        var c = await db.ComprobantesFiscales.Include(c => c.Venta).SingleAsync(c => c.Id == id, ct);
+        var c = await db.ComprobantesFiscales
+            .Include(c => c.Venta!).ThenInclude(v => v.Cliente)
+            .Include(c => c.Venta!).ThenInclude(v => v.Vendedor)
+            .Include(c => c.Venta!).ThenInclude(v => v.Items)
+            .SingleAsync(c => c.Id == id, ct);
         if (c.RutaPdf == null) return;
         var automatico = pendientes.FirstOrDefault(e => e != actual && e.IntentoAutomatico != null);
         bool transmitiendo = false;
@@ -126,12 +130,18 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
         string referenciaFecha = c.Venta != null ? "correspondiente a la venta del" : "emitida el";
         string facturaOriginal = original == null ? "" : $"<p>Factura asociada: N.º {original.PuntoVenta:D5}-{original.Numero:D8}</p>";
         var remito = c.Venta?.NroRemito?.Trim();
+        List<AdjuntoPdf> adjuntos = [new($"{(c.Tipo == 3 ? "NC" : "FC")}-A-{numero}.pdf", pdf)];
         var asunto = $"{(c.Tipo == 3 ? "Nota de crédito" : "Factura")} {numero}";
         string referenciaRemito = "";
         if (!string.IsNullOrEmpty(remito))
         {
             asunto += $" · Remito {remito.ReplaceLineEndings(" ")}";
             referenciaRemito = $"<p><strong>Remito asociado:</strong> N.º {System.Net.WebUtility.HtmlEncode(remito)}</p>";
+            if (c.Tipo == 1)
+            {
+                adjuntos.Add(new($"Remito-{remito.ReplaceLineEndings(" ")}.pdf", RemitoPdf.Render(c.Venta!)));
+                referenciaRemito = $"<p>También adjuntamos el remito N.º {System.Net.WebUtility.HtmlEncode(remito)} de esta venta.</p>";
+            }
         }
         var html = $"""
             <div lang="es" style="font:16px/1.5 Arial,sans-serif;color:#173238">
@@ -140,10 +150,10 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
               {referenciaRemito}{facturaOriginal}
               <p>Si tiene alguna consulta sobre el comprobante, puede responder a este correo. Nuestro equipo de Administración lo atenderá con gusto.</p>
               <p>Saludos cordiales,<br><strong>Departamento de Administración</strong><br>KIMAR</p>
-              <img src="https://kimarcompany.com.ar/kimar-firma-email.png" width="480" style="display:block;width:100%;max-width:480px;height:auto" alt="KIMAR · administracion@kimarcompany.com.ar">
+              <img src="https://kimarcompany.com.ar/kimar-firma-email-v2.png" width="480" style="display:block;width:100%;max-width:480px;height:auto" alt="KIMAR · administracion@kimarcompany.com.ar">
             </div>
             """;
-        return new(envio.Email!, asunto + " | KIMAR", html, $"{(c.Tipo == 3 ? "NC" : "FC")}-A-{numero}.pdf", pdf);
+        return new(envio.Email!, asunto + " | KIMAR", html, adjuntos);
     }
 }
 

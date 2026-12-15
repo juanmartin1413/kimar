@@ -3,7 +3,8 @@ using System.Text.Json;
 
 namespace KimarApi.Services.Facturacion;
 
-public record CorreoFiscal(string Email, string Asunto, string Html, string Archivo, byte[] Pdf);
+public record AdjuntoPdf(string Nombre, byte[] Contenido);
+public record CorreoFiscal(string Email, string Asunto, string Html, IReadOnlyList<AdjuntoPdf> Adjuntos);
 
 public interface ICorreoFiscal
 {
@@ -55,19 +56,26 @@ public class ZohoMail(IHttpClientFactory clients, IConfiguration config) : ICorr
         using var http = clients.CreateClient(nameof(ZohoMail));
         var cuenta = await CuentaAsync(http, ct);
         var url = $"{MailUrl}/api/accounts/{cuenta}/messages";
-        using var bytes = new ByteArrayContent(correo.Pdf);
-        bytes.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
         using var form = new MultipartFormDataContent();
-        form.Add(bytes, "attach", correo.Archivo);
+        foreach (var pdf in correo.Adjuntos)
+        {
+            var bytes = new ByteArrayContent(pdf.Contenido);
+            bytes.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+            form.Add(bytes, "attach", pdf.Nombre);
+        }
         using var upload = await http.PostAsync(url + "/attachments?uploadType=multipart&isInline=false", form, ct);
         upload.EnsureSuccessStatusCode();
-        var file = (await upload.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("data").EnumerateArray().Single();
-        var attachment = new {
+        var files = (await upload.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("data");
+        var attachments = files.EnumerateArray().Select(file => new {
             storeName = file.GetProperty("storeName").GetString(), attachmentPath = file.GetProperty("attachmentPath").GetString(),
             attachmentName = file.GetProperty("attachmentName").GetString()
-        };
+        }).ToArray();
+        if (attachments.Length != correo.Adjuntos.Count || attachments.Any(a => string.IsNullOrWhiteSpace(a.attachmentPath) ||
+            string.IsNullOrWhiteSpace(a.storeName) || string.IsNullOrWhiteSpace(a.attachmentName)) ||
+            attachments.Select(a => a.attachmentPath).Distinct().Count() != attachments.Length)
+            throw new InvalidDataException("Zoho no confirmó todos los PDF del correo.");
         var message = new { fromAddress = $"Comprobantes KIMAR <{Remitente}>", toAddress = correo.Email, subject = correo.Asunto,
-            content = correo.Html, mailFormat = "html", attachments = new[] { attachment } };
+            content = correo.Html, mailFormat = "html", attachments };
         await antesDeEnviar();
         using var sent = await http.PostAsJsonAsync(url, message, ct);
         // Un rechazo explícito permite reintentar. Un fallo del servidor podría ser posterior al envío.

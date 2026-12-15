@@ -105,9 +105,12 @@ public class EnviosComprobantesTests
             StringAssert.Contains(mensaje.Asunto, "Remito 0001-00002858");
             StringAssert.Contains(mensaje.Html, "N.º 0001-00002858");
             StringAssert.Contains(mensaje.Html, "correspondiente a la venta del");
-            StringAssert.Contains(mensaje.Html, "kimar-firma-email.png");
+            StringAssert.Contains(mensaje.Html, "kimar-firma-email-v2.png");
+            Assert.AreEqual(2, mensaje.Adjuntos.Count);
+            Assert.AreEqual("Remito-0001-00002858.pdf", mensaje.Adjuntos[1].Nombre);
+            CollectionAssert.AreEqual(KimarApi.Services.RemitoPdf.Render(f.Venta), mensaje.Adjuntos[1].Contenido);
         }
-        CollectionAssert.AreEqual(await File.ReadAllBytesAsync(Path.Combine(f.Config.StorageRoot, c.RutaPdf!)), fake.Mensajes.Last().Pdf);
+        CollectionAssert.AreEqual(await File.ReadAllBytesAsync(Path.Combine(f.Config.StorageRoot, c.RutaPdf!)), fake.Mensajes.Last().Adjuntos[0].Contenido);
         Assert.AreEqual("cliente@example.invalid", f.Cliente.Email);
     }
 
@@ -129,6 +132,7 @@ public class EnviosComprobantesTests
         await f.Db.SaveChangesAsync();
         await servicio.ProcesarAsync(c.Id, default);
         Assert.AreEqual("enviado", automatico.Estado);
+        Assert.AreEqual(1, fake.Mensajes.Single().Adjuntos.Count);
         var manual = new EnvioComprobante { ComprobanteFiscalId = c.Id, Estado = "en_curso", Email = automatico.Email,
             Procesado = DateTime.UtcNow.AddHours(2), CopiaDe = automatico.Id };
         f.Db.EnviosComprobantes.Add(manual);
