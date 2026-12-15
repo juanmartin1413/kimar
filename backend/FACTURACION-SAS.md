@@ -1,6 +1,6 @@
 # KIMAR SAS: alta en ARCA y cambio de ambiente
 
-Guía revisada el 3 de diciembre de 2026. Único emisor: TESOROS MARINOS (SAS), CUIT 30-71971748-5; marca y logo: KIMAR. Se comienza con una base nueva. No se utiliza el perfil del dueño ni se migran sus comprobantes de prueba. La implementación no activa producción ni acredita que la SAS ya esté habilitada.
+Guía revisada el 3 de diciembre de 2026. Único emisor: TESOROS MARINOS (SAS), CUIT 30-71971748-5; marca y logo: KIMAR. Actualización del 15/12/2026. La SAS ya emite facturas libres en producción. Las indicaciones de alta inicial son históricas. Conservar la base y los archivos de comprobantes existentes.
 
 ## 1. Representación y habilitación fiscal
 

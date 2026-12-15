@@ -3,8 +3,8 @@ using System.Text.Json;
 
 namespace KimarApi.Services.Facturacion;
 
-public record AdjuntoPdf(string Nombre, byte[] Contenido);
-public record CorreoFiscal(string Email, string Asunto, string Html, IReadOnlyList<AdjuntoPdf> Adjuntos);
+public record AdjuntoCorreo(string Nombre, byte[] Contenido, string Tipo = "application/pdf");
+public record CorreoFiscal(string Email, string Asunto, string Html, IReadOnlyList<AdjuntoCorreo> Adjuntos);
 
 public interface ICorreoFiscal
 {
@@ -57,11 +57,11 @@ public class ZohoMail(IHttpClientFactory clients, IConfiguration config) : ICorr
         var cuenta = await CuentaAsync(http, ct);
         var url = $"{MailUrl}/api/accounts/{cuenta}/messages";
         using var form = new MultipartFormDataContent();
-        foreach (var pdf in correo.Adjuntos)
+        foreach (var adjunto in correo.Adjuntos)
         {
-            var bytes = new ByteArrayContent(pdf.Contenido);
-            bytes.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
-            form.Add(bytes, "attach", pdf.Nombre);
+            var bytes = new ByteArrayContent(adjunto.Contenido);
+            bytes.Headers.ContentType = new MediaTypeHeaderValue(adjunto.Tipo);
+            form.Add(bytes, "attach", adjunto.Nombre);
         }
         using var upload = await http.PostAsync(url + "/attachments?uploadType=multipart&isInline=false", form, ct);
         upload.EnsureSuccessStatusCode();
@@ -73,7 +73,7 @@ public class ZohoMail(IHttpClientFactory clients, IConfiguration config) : ICorr
         if (attachments.Length != correo.Adjuntos.Count || attachments.Any(a => string.IsNullOrWhiteSpace(a.attachmentPath) ||
             string.IsNullOrWhiteSpace(a.storeName) || string.IsNullOrWhiteSpace(a.attachmentName)) ||
             attachments.Select(a => a.attachmentPath).Distinct().Count() != attachments.Length)
-            throw new InvalidDataException("Zoho no confirmó todos los PDF del correo.");
+            throw new InvalidDataException("Zoho no confirmó todos los adjuntos del correo.");
         var message = new { fromAddress = $"Comprobantes KIMAR <{Remitente}>", toAddress = correo.Email, subject = correo.Asunto,
             content = correo.Html, mailFormat = "html", attachments };
         await antesDeEnviar();

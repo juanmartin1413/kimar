@@ -37,7 +37,7 @@ public class Cliente
     [MaxLength(50)]
     public string? Telefono2 { get; set; }
 
-    [MaxLength(200)]
+    [MaxLength(1024)]
     public string? Email { get; set; }
 
     [MaxLength(20)]

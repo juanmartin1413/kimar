@@ -1,4 +1,7 @@
 using KimarApi.Data;
+using KimarApi.Services;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using KimarApi.Models.Entities;
 using KimarApi.Services.Facturacion;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +49,56 @@ public class EnviosComprobantesTests
         await processor.ProcessAsync(c.Id, default);
         await processor.ProcessAsync(c.Id, default);
         return c;
+    }
+
+    [TestMethod]
+    public async Task ConservaElClienteYLaFacturaAlAmpliarElCampoDeCorreo()
+    {
+        await using var f = await Fixture.Create();
+        var migrator = f.Db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261213234551_AddEnviosComprobantes");
+        f.Cliente.Email = "compras@example.invalid";
+        var revision = await f.Service.PreviewLibreAsync(new(f.Cliente.Id,
+            new("Cliente", "20123456786", 1, "Calle 2"), FiscalRules.Hoy,
+            [new(null, "Producto libre", "unidad", 2, 100)], null), f.User, default);
+        var c = await f.Service.ConfirmarLibreAsync(new(revision.Id, Guid.NewGuid()), f.User, default);
+        await f.Processor(new FakeArca()).ProcessAsync(c.Id, default);
+        Assert.AreEqual("autorizado", c.Estado);
+        Assert.IsNotNull(c.Cae);
+        var cae = c.Cae;
+        var pdf = await File.ReadAllBytesAsync(Path.Combine(f.Config.StorageRoot, c.RutaPdf!));
+        await f.Db.Database.MigrateAsync();
+        await f.Db.Entry(c).ReloadAsync();
+        await f.Db.Entry(f.Cliente).ReloadAsync();
+        Assert.AreEqual(cae, c.Cae);
+        Assert.AreEqual("libre", c.Origen);
+        Assert.AreEqual("compras@example.invalid", f.Cliente.Email);
+        CollectionAssert.AreEqual(pdf, await File.ReadAllBytesAsync(Path.Combine(f.Config.StorageRoot, c.RutaPdf!)));
+        var lista = string.Join(", ", Enumerable.Range(1, 4).Select(i => new string('x', 55) + i + "@example.invalid"));
+        f.Cliente.Email = Destinatarios.Normalizar(lista, 4);
+        await f.Db.SaveChangesAsync();
+        await f.Db.Entry(f.Cliente).ReloadAsync();
+        Assert.AreEqual(lista, f.Cliente.Email);
+        Assert.IsNull(Destinatarios.Normalizar(lista + ", quinta@example.invalid", 4));
+        Assert.IsNull(Destinatarios.Normalizar("uno@example.invalid, incorrecto"));
+    }
+
+    [TestMethod]
+    public async Task AdjuntaDatosBancariosYEnviaUnaSolaCopiaPorDireccion()
+    {
+        await using var f = await Fixture.Create();
+        var c = await Preparar(f, "uno@example.invalid, dos@example.invalid, UNO@example.invalid");
+        c.CuitEmisor = "30719717485";
+        await f.Db.SaveChangesAsync();
+        var fake = new Correo { Aceptar = true };
+        var service = new EnviosComprobantes(f.Db, f.Config, fake, new Reloj(), NullLogger<EnviosComprobantes>.Instance);
+        await service.ProcesarAsync(c.Id, default);
+        var correo = fake.Mensajes.Single();
+        Assert.AreEqual("uno@example.invalid, dos@example.invalid", correo.Email);
+        StringAssert.Contains(correo.Html, "Para abonar por transferencia, le adjuntamos nuestros nuevos datos bancarios.");
+        var png = correo.Adjuntos.Single(a => a.Tipo == "image/png");
+        Assert.AreEqual("C8154B0B589B6570B491BFCBC31BAA7D81136E28D2E4AF004722CC4860455D6E",
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png.Contenido)));
     }
 
     [TestMethod]

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Plus, Trash2, ChevronDown, RefreshCw } from 'lucide-react'
+import { Plus, Trash2, ChevronDown, RefreshCw, LoaderCircle } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
@@ -18,6 +18,25 @@ const emptyRow = (): Row => ({ key: crypto.randomUUID(), productoId: null, descr
 const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
 const button = 'rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50'
 const primary = 'rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
+
+function BloqueoEmision({ mensaje }: { mensaje: string }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const modal = dialog.current!
+    modal.showModal()
+    const anterior = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { modal.close(); document.body.style.overflow = anterior }
+  }, [])
+  return <dialog ref={dialog} aria-labelledby="titulo-emision" aria-describedby="estado-emision"
+    onCancel={event => event.preventDefault()} className="m-auto w-[min(90vw,26rem)] rounded-2xl bg-white p-7 text-center shadow-xl backdrop:bg-slate-950/55">
+    <LoaderCircle aria-hidden="true" className="mx-auto mb-4 size-10 animate-spin text-blue-700" />
+    <h2 id="titulo-emision" className="text-xl font-semibold text-slate-900">Generando comprobante</h2>
+    <p id="estado-emision" role="status" className="mt-2 text-sm text-slate-600">{mensaje}</p>
+  </dialog>
+}
+
+const finalizado = (estado: string) => ['autorizado', 'rechazado', 'requiere_atencion'].includes(estado)
 
 export function FacturaLibreForm() {
   const { canManageData } = useAuth()
@@ -63,7 +82,7 @@ export function FacturaLibreForm() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [waiting, setWaiting] = useState(false)
+  const [consultaFallida, setConsultaFallida] = useState(false)
   const submitLock = useRef(false)
   const isNc = source?.tipo === 3
 
@@ -88,9 +107,10 @@ export function FacturaLibreForm() {
         } else setRows([emptyRow()])
         const saved = sessionStorage.getItem(recoveryKey)
         if (saved) {
-          const recovery = JSON.parse(saved) as { revisionId: string; operacionId: string }
-          const c = await api.get<ComprobanteFiscal>(`/api/facturacion/${recovery.revisionId}`)
+          const recovery = JSON.parse(saved) as { revisionId: string; operacionId: string; resultadoId?: string }
+          const c = await api.get<ComprobanteFiscal>(`/api/facturacion/${recovery.resultadoId || recovery.revisionId}`)
           if (!active) return
+          if (recovery.resultadoId) { setResult(c); return }
           setPreview(c); setOperationId(recovery.operacionId); setAttempted(true)
         }
       } catch (e) { if (active) setError(e instanceof Error ? e.message : 'No se pudo cargar el formulario.') }
@@ -119,24 +139,29 @@ export function FacturaLibreForm() {
   }, [loading, canManageData, sourceId, source, activityRefresh])
 
   const resultId = result?.id
+  const terminado = !!result && finalizado(result.estado)
   useEffect(() => {
     if (!resultId) return
+    if (terminado) { sessionStorage.removeItem(recoveryKey); return }
     let active = true
-    const started = Date.now()
     let timer: ReturnType<typeof setTimeout>
-    setWaiting(true)
+    const abort = new AbortController()
     async function poll() {
       try {
-        const c = await api.get<ComprobanteFiscal>(`/api/facturacion/${resultId}`)
+        const c = await api.get<ComprobanteFiscal>(`/api/facturacion/${resultId}`, abort.signal)
         if (!active) return
+        setConsultaFallida(false)
         setResult(c)
-        if (['autorizado', 'rechazado', 'requiere_atencion'].includes(c.estado) || Date.now() - started >= 30000) { setWaiting(false); return }
-        timer = setTimeout(poll, 1500)
-      } catch { if (active) setWaiting(false) }
+        if (!finalizado(c.estado)) timer = setTimeout(poll, c.ultimoError ? 10000 : 1500)
+      } catch {
+        if (!active) return
+        setConsultaFallida(true)
+        timer = setTimeout(poll, 5000)
+      }
     }
     timer = setTimeout(poll, 1500)
-    return () => { active = false; clearTimeout(timer) }
-  }, [resultId])
+    return () => { active = false; abort.abort(); clearTimeout(timer) }
+  }, [resultId, terminado, recoveryKey])
 
   function updateRow(key: string, patch: Partial<Row>) { setRows(previous => previous.map(r => r.key === key ? { ...r, ...patch } : r)) }
   async function review() {
@@ -160,7 +185,7 @@ export function FacturaLibreForm() {
       const request = { revisionId: preview.id, operacionId: operationId }
       sessionStorage.setItem(recoveryKey, JSON.stringify(request))
       const c = await api.post<ComprobanteFiscal>('/api/facturacion/libres', request)
-      sessionStorage.removeItem(recoveryKey)
+      sessionStorage.setItem(recoveryKey, JSON.stringify({ ...request, resultadoId: c.id }))
       setResult(c)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo confirmar. Reintentá con el mismo botón.')
@@ -172,13 +197,21 @@ export function FacturaLibreForm() {
 
   if (!canManageData) return <p>No tenés acceso a Facturación.</p>
   if (loading) return <p>Cargando formulario…</p>
+  if ((busy && attempted) || (result && !terminado)) {
+    let mensaje = 'Estamos esperando la autorización de ARCA. Mantené esta pantalla abierta.'
+    if (consultaFallida) mensaje = 'Se interrumpió la consulta. Volveremos a verificar el estado de la misma solicitud en unos segundos.'
+    else if (result?.ultimoError) mensaje = result.ultimoError + (result.proximoIntento ? ' Próxima consulta programada para las ' + new Date(result.proximoIntento).toLocaleTimeString('es-AR') + '.' : '')
+    return <BloqueoEmision mensaje={mensaje} />
+  }
   const neto = rows.reduce((sum, r) => sum + roundMoney(r.cantidad * r.precioUnitario), 0)
   const title = action === 'reemplazar' ? 'Factura libre de reemplazo' : action === 'corregir' ? 'Corregir comprobante libre' : 'Nueva factura libre'
   if (result) return <section className="mx-auto max-w-4xl space-y-4">
-    <h1 className="text-2xl font-semibold">{waiting ? 'Generando comprobante…' : fiscalLabels[result.estado] || result.estado}</h1>
+    <h1 className="text-2xl font-semibold">{fiscalLabels[result.estado] || result.estado}</h1>
+    {result.estado === 'autorizado'
+      ? <p role="status" className="rounded-lg bg-emerald-50 p-3 text-emerald-900">ARCA autorizó el comprobante {result.numeroCompleto} correctamente.</p>
+      : <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{result.estado === 'rechazado' ? 'ARCA rechazó el comprobante. Revisá el motivo antes de corregirlo.' : 'La emisión requiere atención. Revisá el estado en Facturación antes de volver a emitir.'}</p>}
     <FacturaResumen comprobante={result} />
     {result.ultimoError && <p role="alert" className="rounded-lg bg-amber-50 p-3">{result.ultimoError}</p>}
-    {!waiting && result.estado !== 'autorizado' && <p>La solicitud quedó registrada. Podés seguir su estado desde Facturación.</p>}
     {result.estado === 'autorizado' && !result.pdfDisponible && <p>El PDF se está preparando. Podés descargarlo desde Facturación cuando esté disponible.</p>}
     {error && <p role="alert">{error}</p>}
     <div className="flex flex-wrap gap-3"><Link className={button} href={returnTo}>Volver a Facturación</Link>

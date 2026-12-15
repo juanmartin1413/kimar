@@ -30,7 +30,8 @@ public class ZohoMailTests
                     Assert.AreEqual("?uploadType=multipart&isInline=false", req.RequestUri.Query);
                     Assert.AreEqual("multipart/form-data", req.Content!.Headers.ContentType!.MediaType);
                     var parts = ((MultipartFormDataContent)req.Content).ToArray();
-                    Assert.AreEqual(2, parts.Length);
+                    Assert.AreEqual(3, parts.Length);
+                    Assert.AreEqual("image/png", parts[2].Headers.ContentType!.MediaType);
                     var part = parts[0];
                     Assert.AreEqual("attach", part.Headers.ContentDisposition!.Name!.Trim('"'));
                     Assert.AreEqual("FC.pdf", part.Headers.ContentDisposition.FileName!.Trim('"'));
@@ -39,14 +40,16 @@ public class ZohoMailTests
                     Assert.AreEqual("Remito-42.pdf", parts[1].Headers.ContentDisposition!.FileName!.Trim('"'));
                     CollectionAssert.AreEqual(new byte[] { 4, 5 }, await parts[1].ReadAsByteArrayAsync(ct));
                     result = new { data = new[] { new { attachmentName = "FC.pdf", attachmentPath = "/Mail/FC.pdf", storeName = "123" },
-                        new { attachmentName = "Remito-42.pdf", attachmentPath = "/Mail/remito", storeName = "456" } } };
+                        new { attachmentName = "Remito-42.pdf", attachmentPath = "/Mail/remito", storeName = "456" },
+                        new { attachmentName = "Datos.png", attachmentPath = "/Mail/datos", storeName = "789" } } };
                     break;
                 case "/api/accounts/42/messages":
                     Assert.IsTrue(Preparado);
                     Assert.AreEqual("Zoho-oauthtoken simulado", req.Headers.Authorization!.ToString());
                     var data = await req.Content!.ReadFromJsonAsync<JsonElement>(ct);
                     Assert.AreEqual("html", data.GetProperty("mailFormat").GetString());
-                    Assert.AreEqual("cliente@example.invalid", data.GetProperty("toAddress").GetString());
+                    Assert.AreEqual("uno@example.invalid, dos@example.invalid", data.GetProperty("toAddress").GetString());
+                    Assert.AreEqual("/Mail/datos", data.GetProperty("attachments")[2].GetProperty("attachmentPath").GetString());
                     Assert.AreEqual("Comprobantes KIMAR <comprobantes@kimarcompany.com.ar>", data.GetProperty("fromAddress").GetString());
                     Assert.AreEqual("/Mail/FC.pdf", data.GetProperty("attachments")[0].GetProperty("attachmentPath").GetString());
                     Assert.AreEqual("/Mail/remito", data.GetProperty("attachments")[1].GetProperty("attachmentPath").GetString());
@@ -67,7 +70,8 @@ public class ZohoMailTests
         }).Build();
         using var http = new ZohoSimulado();
         var zoho = new ZohoMail(http, config);
-        var ok = await zoho.EnviarAsync(new("cliente@example.invalid", "Factura", "Hola", [new("FC.pdf", [1, 2, 3]), new("Remito-42.pdf", [4, 5])]),
+        var ok = await zoho.EnviarAsync(new("uno@example.invalid, dos@example.invalid", "Factura", "Hola",
+            [new("FC.pdf", [1, 2, 3]), new("Remito-42.pdf", [4, 5]), new("Datos.png", [6, 7], "image/png")]),
             () => { http.Preparado = true; return Task.CompletedTask; }, default);
         Assert.IsTrue(ok);
         Assert.AreEqual(1, http.Mensajes);

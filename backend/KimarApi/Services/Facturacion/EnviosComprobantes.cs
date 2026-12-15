@@ -1,4 +1,3 @@
-using System.Net.Mail;
 using KimarApi.Data;
 using KimarApi.Models.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -21,8 +20,6 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
         foreach (var e in interrumpidos) e.Estado = e.Estado == "en_curso" ? "sin_confirmar" : "cancelado";
         if (interrumpidos.Count > 0) await db.SaveChangesAsync(ct);
     }
-    public static bool DireccionValida(string? email) => email is { Length: > 0 and <= 254 } &&
-        !email.Any(char.IsControl) && MailAddress.TryCreate(email, out var address) && address.Address == email && email.Contains('@');
 
     public async Task<object?> DetalleAsync(Guid id, CancellationToken ct)
     {
@@ -38,8 +35,8 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
 
     public async Task SolicitarAsync(Guid id, SolicitarEnvio req, Guid usuario, CancellationToken ct)
     {
-        var email = req.Email?.Trim();
-        if (!DireccionValida(email) || req.SolicitudId == Guid.Empty) throw new FiscalException("Ingresá una dirección de email válida.");
+        var email = Destinatarios.Normalizar(req.Email);
+        if (email == null || req.SolicitudId == Guid.Empty) throw new FiscalException("Ingresá direcciones de correo válidas, separadas por comas.");
         await using var gate = Cerrojo(id);
         if (!await gate.TryAcquireAsync(ct)) throw new EnvioOcupado("Hay un envío en curso. Volvé a consultar en unos segundos.");
         await RecuperarInterrupcion(id, ct);
@@ -82,8 +79,9 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
         bool aceptado = false;
         try
         {
-            if (DireccionValida(actual.Email))
+            if (Destinatarios.Normalizar(actual.Email) is string destinatarios)
             {
+                actual.Email = destinatarios;
                 var pdf = await File.ReadAllBytesAsync(Path.Combine(fiscal.StorageRoot, c.RutaPdf), ct);
                 var original = c.ComprobanteOrigenId.HasValue ? await db.ComprobantesFiscales.FindAsync([c.ComprobanteOrigenId], ct) : null;
                 aceptado = await correo.EnviarAsync(Mensaje(c, original, actual, pdf), async () =>
@@ -120,6 +118,15 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
         await db.SaveChangesAsync(ct);
     }
 
+    static readonly Lazy<AdjuntoCorreo> DatosBancarios = new(() =>
+    {
+        using var imagen = typeof(EnviosComprobantes).Assembly.GetManifestResourceStream("DatosBancariosTesorosMarinos")
+            ?? throw new FileNotFoundException("Falta el adjunto de datos bancarios de Tesoros Marinos.");
+        var bytes = new byte[imagen.Length];
+        imagen.ReadExactly(bytes);
+        return new AdjuntoCorreo("Datos bancarios - Tesoros Marinos.png", bytes, "image/png");
+    });
+
     static CorreoFiscal Mensaje(ComprobanteFiscal c, ComprobanteFiscal? original, EnvioComprobante envio, byte[] pdf)
     {
         string numero = $"{c.PuntoVenta:D5}-{c.Numero:D8}";
@@ -130,7 +137,7 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
         string referenciaFecha = c.Venta != null ? "correspondiente a la venta del" : "emitida el";
         string facturaOriginal = original == null ? "" : $"<p>Factura asociada: N.º {original.PuntoVenta:D5}-{original.Numero:D8}</p>";
         var remito = c.Venta?.NroRemito?.Trim();
-        List<AdjuntoPdf> adjuntos = [new($"{(c.Tipo == 3 ? "NC" : "FC")}-A-{numero}.pdf", pdf)];
+        List<AdjuntoCorreo> adjuntos = [new($"{(c.Tipo == 3 ? "NC" : "FC")}-A-{numero}.pdf", pdf)];
         var asunto = $"{(c.Tipo == 3 ? "Nota de crédito" : "Factura")} {numero}";
         string referenciaRemito = "";
         if (!string.IsNullOrEmpty(remito))
@@ -143,11 +150,18 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
                 referenciaRemito = $"<p>También adjuntamos el remito N.º {System.Net.WebUtility.HtmlEncode(remito)} de esta venta.</p>";
             }
         }
+        string transferencia = "";
+        if (c.Tipo == 1 && c.CuitEmisor == "30719717485")
+        {
+            adjuntos.Add(DatosBancarios.Value);
+            transferencia = "<p>Para abonar por transferencia, le adjuntamos nuestros nuevos datos bancarios.</p>";
+        }
         var html = $"""
             <div lang="es" style="font:16px/1.5 Arial,sans-serif;color:#173238">
               <p>Estimado cliente,</p>
               <p>{apertura} <strong>{tipo} N.º {numero}</strong>, {referenciaFecha} <strong>{fechaLarga}</strong>.</p>
               {referenciaRemito}{facturaOriginal}
+              {transferencia}
               <p>Si tiene alguna consulta sobre el comprobante, puede responder a este correo. Nuestro equipo de Administración lo atenderá con gusto.</p>
               <p>Saludos cordiales,<br><strong>Departamento de Administración</strong><br>KIMAR</p>
               <img src="https://kimarcompany.com.ar/kimar-firma-email-v2.png" width="480" style="display:block;width:100%;max-width:480px;height:auto" alt="KIMAR · administracion@kimarcompany.com.ar">

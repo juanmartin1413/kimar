@@ -74,6 +74,11 @@ export default function ClienteForm({ initial, vendedores, onSave, onCancel, onB
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (gate.current) return
+    const correos = form.email.split(',').map(email => email.trim().toLowerCase())
+    if (new Set(correos).size > 4) {
+      setError('Podés guardar hasta 4 direcciones de correo por cliente.')
+      return
+    }
     gate.current = true; setSaving(true); onBusy?.(true); setError('')
     try {
     if (initial) {
@@ -141,8 +146,9 @@ export default function ClienteForm({ initial, vendedores, onSave, onCancel, onB
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label htmlFor="cliente-email" className={labelClass}>Email</label>
-          <input id="cliente-email" name="email" type="email" value={form.email} onChange={handleChange} className={fieldClass} placeholder="contacto@ejemplo.com" />
+          <label htmlFor="cliente-email" className={labelClass}>Correos electrónicos</label>
+          <input id="cliente-email" name="email" type="email" multiple aria-describedby="cliente-email-ayuda" value={form.email} onChange={handleChange} className={fieldClass} placeholder="compras@empresa.com, pagos@empresa.com" />
+          <p id="cliente-email-ayuda" className="mt-1 text-xs text-slate-600">Hasta 4 direcciones, separadas por comas. Todas recibirán las facturas automáticas.</p>
         </div>
 
       </div>

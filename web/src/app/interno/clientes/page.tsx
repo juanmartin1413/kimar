@@ -109,7 +109,7 @@ export default function ClientesPage() {
                         )}
                         {c.email && (
                           <div className="flex items-center gap-1 text-[oklch(0.45_0.04_240)]">
-                            <Mail className="w-3 h-3" />{c.email}
+                            <Mail className="w-3 h-3 shrink-0" /><span className="break-all">{c.email}</span>
                           </div>
                         )}
                       </div>

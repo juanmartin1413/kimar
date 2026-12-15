@@ -2,6 +2,7 @@ using System.Security.Claims;
 using KimarApi.Data;
 using KimarApi.Models.DTOs;
 using KimarApi.Models.Entities;
+using KimarApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ namespace KimarApi.Controllers;
 [Authorize]
 public class ClientesController(KimarDbContext db) : ControllerBase
 {
+    const string ErrorEmails = "Ingresá hasta 4 direcciones de correo válidas, separadas por comas.";
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] Guid? vendedorId)
     {
@@ -66,6 +68,8 @@ public class ClientesController(KimarDbContext db) : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateClienteRequest req)
     {
         if (req.DiasPlazoPago < 0 || req.DiasPlazoPago > 3650) return BadRequest(new { error = "El plazo debe ser entre 0 y 3650 días." });
+        var emails = Destinatarios.Normalizar(req.Email, 4);
+        if (!string.IsNullOrWhiteSpace(req.Email) && emails == null) return BadRequest(new { error = ErrorEmails });
         var cliente = new Cliente
         {
             DiasPlazoPago = req.DiasPlazoPago,
@@ -78,7 +82,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
             Provincia = req.Provincia,
             Telefono1 = req.Telefono1,
             Telefono2 = req.Telefono2,
-            Email = req.Email,
+            Email = emails,
             Cuit = req.Cuit,
             VendedorId = req.VendedorId
         };
@@ -111,7 +115,12 @@ public class ClientesController(KimarDbContext db) : ControllerBase
         if (req.Provincia is not null) c.Provincia = req.Provincia;
         if (req.Telefono1 is not null) c.Telefono1 = req.Telefono1;
         if (req.Telefono2 is not null) c.Telefono2 = req.Telefono2;
-        if (req.Email is not null) c.Email = req.Email;
+        if (req.Email is not null && req.Email != c.Email)
+        {
+            var emails = Destinatarios.Normalizar(req.Email, 4);
+            if (!string.IsNullOrWhiteSpace(req.Email) && emails == null) return BadRequest(new { error = ErrorEmails });
+            c.Email = emails;
+        }
         if (req.Cuit is not null) c.Cuit = req.Cuit;
         if (req.VendedorId.HasValue) c.VendedorId = req.VendedorId;
         if (req.Activo.HasValue) c.Activo = req.Activo.Value;

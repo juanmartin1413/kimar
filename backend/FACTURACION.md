@@ -38,7 +38,7 @@ Certificado X.509 y clave privada RSA en PEM, con permisos restringidos al proce
 
 Alternativa para Railway: definir `Facturacion__Emisores__sas__homologation__CertificadoPem` y `Facturacion__Emisores__sas__homologation__ClavePrivadaPem` con el contenido completo de cada archivo, conservando encabezados y saltos de línea reales. Se leen directamente en memoria, sin crear archivos en el contenedor. Ambas variables deben estar completas; tienen prioridad sobre las rutas. No se mezclan un PEM y un archivo ni se toman credenciales de otro ambiente. Para producción se usan las mismas variables bajo `production`. Ver [secuencia de pruebas en Railway](FACTURACION-RAILWAY.md).
 
-El único emisor es TESOROS MARINOS (SAS), con marca KIMAR. La configuración usa exclusivamente `Facturacion__Emisores__sas__...`; la antigua variable FACTURACION_EMISOR_ACTIVO ya no selecciona emisores. El switch solo cambia el ambiente. Se parte de una base nueva, sin migrar ni conservar operaciones de prueba del dueño. Se mantiene el alcance de FC A y NC A comunes.
+El único emisor es TESOROS MARINOS (SAS), con marca KIMAR. La configuración usa exclusivamente `Facturacion__Emisores__sas__...`; la antigua variable FACTURACION_EMISOR_ACTIVO ya no selecciona emisores. El switch solo cambia el ambiente. Al 15/12/2026 ya se emiten facturas libres reales en producción. Todo cambio debe preservar la base, los comprobantes y sus PDF. Ver FACTURACION-RAILWAY.md. Se mantiene el alcance de FC A y NC A comunes.
 
 ## Persistencia y despliegue
 

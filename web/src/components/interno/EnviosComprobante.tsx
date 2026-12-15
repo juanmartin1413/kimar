@@ -122,8 +122,9 @@ function FormularioCorreo({ c, datos, cerrar, enviado }: { c: ComprobanteFiscal;
       <div className="flex flex-wrap gap-2"><button type="button" className={primario} onClick={() => confirmar(true)}>Sí, enviar otra copia</button>
         <button type="button" className={secundario} onClick={cerrar}>Cancelar</button></div>
     </div> : <form onSubmit={enviar} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-      <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800">Email del destinatario
-        <input type="email" required autoFocus maxLength={254} value={email} disabled={ocupado} placeholder="nombre@empresa.com"
+      <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800">Destinatarios
+        <span className="block text-xs font-normal text-slate-600">Para enviar a varias personas, separá los correos con comas. Todos verán las direcciones.</span>
+        <input type="email" multiple required autoFocus value={email} disabled={ocupado} placeholder="compras@empresa.com, pagos@empresa.com"
           className="mt-1.5 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900 placeholder:text-slate-500 focus:border-blue-600 focus:outline-2 focus:outline-blue-600"
           onChange={e => setEmail(e.target.value)} />
       </label>
