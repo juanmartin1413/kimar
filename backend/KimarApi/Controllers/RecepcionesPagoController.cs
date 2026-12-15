@@ -116,7 +116,7 @@ public class RecepcionesPagoController(KimarDbContext db) : ControllerBase
         var r = await db.RecepcionesPago.SingleOrDefaultAsync(r => r.Id == id);
         if (r == null) return NotFound();
         var deudas = await Deudas(r.ClienteId); var restante = r.Monto;
-        var filas = deudas.Where(c => CobranzaRules.Saldo(c) > 0).OrderBy(c => c.Fecha).ThenBy(c => c.Id).Select(c => { var saldo = CobranzaRules.Saldo(c); var aplicar = Math.Min(restante, saldo); restante -= aplicar; return new DeudaPagoDto(c.Id, c.VentaId, c.Venta?.NroRemito, c.Fecha, saldo, aplicar, c.Venta?.NroFactura); }).ToList();
+        var filas = CobranzaRules.OrdenarPendientes(deudas).Select(c => { var saldo = CobranzaRules.Saldo(c); var aplicar = Math.Min(restante, saldo); restante -= aplicar; return new DeudaPagoDto(c.Id, c.VentaId, c.Venta?.NroRemito, c.Fecha, saldo, aplicar, c.Venta?.NroFactura); }).ToList();
         var existentes = await db.PagosCliente.Where(p => p.ClienteId == r.ClienteId && p.Monto == r.Monto && p.Fecha == r.Fecha && p.FormaPago == r.FormaPago && !db.RecepcionesPago.Any(x => x.PagoId == p.Id)).Select(p => new { p.Id, p.Fecha, p.Monto }).ToListAsync();
         return Ok(new { version = Version(deudas), deudas = filas, saldoAFavor = restante, existentes });
     }
