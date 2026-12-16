@@ -253,6 +253,7 @@ export default function PreparacionPage() {
                     <div className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 border-b bg-gray-50">
                       <div>
                         <p className="font-semibold text-[oklch(0.2_0.06_240)]">{v.clienteNombre}</p>
+                        {v.direccionEntrega && <p className="text-sm">{v.direccionEntrega}</p>}
                         <p className="text-xs text-gray-500 flex flex-wrap items-center gap-1">
                           <User className="w-3 h-3" /> {v.vendedorNombre}
                           {v.nroRemito && (

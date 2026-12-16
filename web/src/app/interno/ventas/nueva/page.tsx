@@ -9,6 +9,7 @@ import { generateId } from '@/lib/storage'
 import { Trash2, ArrowLeft, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { EstadoCuentaCliente } from '@/components/interno/EstadoCuentaCliente'
+import { DireccionEntrega } from '@/components/interno/DireccionEntrega'
 import { EntregaPactada } from '@/components/interno/EntregaPactada'
 
 import { cn } from '@/lib/utils'
@@ -24,6 +25,7 @@ export default function NuevaVentaPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
 
+  const [direccionEntrega, setDireccionEntrega] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [vendedorId, setVendedorId] = useState(data.vendedores[0]?.id ?? '')
   const [pedidoId, setPedidoId] = useState('')
@@ -66,6 +68,7 @@ export default function NuevaVentaPage() {
   const neto = roundMoney(items.reduce((s, i) => s + roundMoney(i.cantidad * i.precioUnitario), 0))
   const iva = emitirFactura ? roundMoney(neto * 0.21) : 0
   const total = roundMoney(neto + iva)
+  const destinoPedido = data.pedidos.find(p => p.id === pedidoId)?.direccionEntrega
   const pendingPedidos = data.pedidos.filter(p => p.estado === 'pendiente')
   const selectedProduct = data.productos.find(p => p.id === productoId)
   const unidadLabel = selectedProduct?.unidad === 'unidad' ? 'Unidades' : 'Kg'
@@ -101,6 +104,7 @@ export default function NuevaVentaPage() {
   }, [productoId])
 
   function onClienteChange(id: string) {
+    setDireccionEntrega('')
     setClienteId(id)
     setDatosFacturaEditados(null)
     const cliente = data.clientes.find(c => c.id === id)
@@ -109,6 +113,7 @@ export default function NuevaVentaPage() {
   }
 
   function onPedidoSelect(pid: string) {
+    setDireccionEntrega('')
     setPedidoId(pid)
     const p = data.pedidos.find(x => x.id === pid)
     if (!p) return
@@ -168,6 +173,7 @@ export default function NuevaVentaPage() {
     const result = await addVenta(
       {
         clienteId,
+        direccionEntrega: destinoPedido || direccionEntrega || undefined,
         vendedorId,
         pedidoId: pedidoId || undefined,
         fechaEntrega, horaEntregaDesde, horaEntregaHasta,
@@ -262,7 +268,7 @@ export default function NuevaVentaPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-[oklch(0.35_0.06_240)] mb-1">Cliente *</label>
-              <select value={clienteId} onChange={e => onClienteChange(e.target.value)} required className={fieldClass}>
+              <select disabled={!!pedidoId} value={clienteId} onChange={e => onClienteChange(e.target.value)} required className={fieldClass}>
                 <option value="">Seleccionar…</option>
                 {data.clientes.filter(c => c.activo).map(c => (
                   <option key={c.id} value={c.id}>{c.nombre}</option>
@@ -280,6 +286,9 @@ export default function NuevaVentaPage() {
           </div>
 
         <EstadoCuentaCliente clienteId={clienteId} />
+        {destinoPedido
+          ? <p>Dirección de entrega: {destinoPedido}</p>
+          : <DireccionEntrega cliente={selectedCliente} valor={direccionEntrega} onChange={setDireccionEntrega} />}
         <EntregaPactada fecha={fechaEntrega} desde={horaEntregaDesde} hasta={horaEntregaHasta} onChange={(f,d,h) => { setFechaEntrega(f); setDesde(d); setHasta(h) }} />
           {(selectedCliente || selectedVendedor) && (
             <div className="bg-[oklch(0.96_0.02_240)] rounded-lg px-4 py-2.5 text-sm text-[oklch(0.35_0.08_240)]">

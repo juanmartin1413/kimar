@@ -81,6 +81,7 @@ public class PedidosController(KimarDbContext db) : ControllerBase
         var pedido = new Pedido
         {
             ClienteId = req.ClienteId,
+            DireccionEntrega = DireccionesEntrega.Resolver(cliente, req.DireccionEntrega),
             VendedorId = vendedorId,
             FechaEntrega = req.FechaEntrega, HoraEntregaDesde = req.HoraEntregaDesde, HoraEntregaHasta = req.HoraEntregaHasta,
             Fecha = req.Fecha,
@@ -151,6 +152,8 @@ public class PedidosController(KimarDbContext db) : ControllerBase
         if (productos.Count != ids.Count || req.Items.Any(i => !productos[i.ProductoId].Activo && !pedido.Items.Any(p => p.ProductoId == i.ProductoId)))
             return BadRequest(new { error = "Hay productos no disponibles en el pedido." });
 
+        pedido.DireccionEntrega = DireccionesEntrega.Resolver(cliente, req.DireccionEntrega,
+            pedido.ClienteId == cliente.Id ? pedido.DireccionEntrega : null);
         db.ItemsPedido.RemoveRange(pedido.Items);
         db.ItemsPedido.AddRange(req.Items.Select(i => new ItemPedido {
             PedidoId = pedido.Id, ProductoId = i.ProductoId, ProductoNombre = productos[i.ProductoId].Nombre,
@@ -171,5 +174,5 @@ public class PedidosController(KimarDbContext db) : ControllerBase
     private static PedidoDto Map(Pedido p) => new(
         p.Id, p.ClienteId, p.Cliente?.Nombre ?? "", p.VendedorId, p.Vendedor?.Nombre ?? "",
         p.Fecha, p.Estado, p.Observaciones, p.FechaCreacion,
-        p.Items.Select(i => new ItemPedidoDto(i.Id, i.ProductoId, i.ProductoNombre, i.Cantidad, i.PrecioUnitario, i.Subtotal)).ToList(), p.FechaEntrega, p.HoraEntregaDesde, p.HoraEntregaHasta);
+        p.Items.Select(i => new ItemPedidoDto(i.Id, i.ProductoId, i.ProductoNombre, i.Cantidad, i.PrecioUnitario, i.Subtotal)).ToList(), p.FechaEntrega, p.HoraEntregaDesde, p.HoraEntregaHasta, p.DireccionEntrega);
 }

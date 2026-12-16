@@ -152,6 +152,7 @@ function DataSession({ children }: { children: React.ReactNode }) {
   async function addPedido(p: Omit<Pedido, 'id' | 'fechaCreacion' | 'estado'>): Promise<string> {
     const res = await api.post<{ id: string }>('/api/pedidos', {
       clienteId: p.clienteId,
+      direccionEntrega: p.direccionEntrega || undefined,
       vendedorId: p.vendedorId,
       fecha: p.fecha,
       fechaEntrega: p.fechaEntrega, horaEntregaDesde: p.horaEntregaDesde ? p.horaEntregaDesde.slice(0,5) + ":00" : null, horaEntregaHasta: p.horaEntregaHasta ? p.horaEntregaHasta.slice(0,5) + ":00" : null,
@@ -190,6 +191,7 @@ function DataSession({ children }: { children: React.ReactNode }) {
       emitirFactura: v.emitirFactura ?? false, borradorFiscalId: v.borradorFiscalId ?? null, operacionId: v.operacionId ?? null,
       pedidoId: v.pedidoId ?? null,
       clienteId: v.clienteId,
+      direccionEntrega: v.direccionEntrega || undefined,
       vendedorId: v.vendedorId,
       fechaEntrega: v.fechaEntrega,
       horaEntregaDesde: v.horaEntregaDesde ? v.horaEntregaDesde.slice(0,5) + ':00' : null, horaEntregaHasta: v.horaEntregaHasta ? v.horaEntregaHasta.slice(0,5) + ':00' : null,
@@ -221,6 +223,7 @@ function DataSession({ children }: { children: React.ReactNode }) {
   async function updateVentaCompleta(id: string, payload: UpdateVentaCompletaPayload): Promise<void> {
     await api.put(`/api/ventas/${id}/completa`, {
       clienteId: payload.clienteId,
+      direccionEntrega: payload.direccionEntrega || undefined,
       vendedorId: payload.vendedorId,
       fechaEntrega: payload.fechaEntrega,
       horaEntregaDesde: payload.horaEntregaDesde ? payload.horaEntregaDesde.slice(0,5) + ':00' : null, horaEntregaHasta: payload.horaEntregaHasta ? payload.horaEntregaHasta.slice(0,5) + ':00' : null,

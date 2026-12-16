@@ -87,7 +87,7 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
             v.EstadoEntrega, v.RepartidorId, v.Repartidor?.Nombre, v.MedioEnvio,
             v.Items.Select(i => new ItemPreparacionDto(
                 i.ProductoId, i.Producto?.Nombre ?? i.Descripcion, i.Descripcion,
-                i.CalidadId, i.Calidad?.Nombre, i.Cantidad, i.Producto?.Unidad ?? "kg")).ToList(), v.HoraEntregaDesde, v.HoraEntregaHasta)));
+                i.CalidadId, i.Calidad?.Nombre, i.Cantidad, i.Producto?.Unidad ?? "kg")).ToList(), v.HoraEntregaDesde, v.HoraEntregaHasta, v.DireccionEntrega)));
     }
 
     [HttpPost]
@@ -113,8 +113,10 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
                 return Ok(new { id = existing.Id, estadoFiscal = existing.EmitirFactura ? "pendiente" : "sin_factura" });
             }
         }
-        if (!await db.Clientes.AnyAsync(c => c.Id == req.ClienteId && c.Activo) || !await db.Vendedores.AnyAsync(v => v.Id == req.VendedorId))
+        var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Id == req.ClienteId && c.Activo);
+        if (cliente is null || !await db.Vendedores.AnyAsync(v => v.Id == req.VendedorId))
             throw new FiscalException("Cliente o vendedor inválido.");
+        string? destinoPedido = null;
         if (req.PedidoId.HasValue)
         {
             var key = FiscalRules.LockKey("pedido:" + req.PedidoId);
@@ -122,7 +124,12 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
             var pedido = await db.Pedidos.FindAsync(req.PedidoId);
             if (pedido is null || pedido.Estado != "pendiente" || await db.Ventas.AnyAsync(v => v.PedidoId == req.PedidoId))
                 throw new FiscalException("El pedido ya fue confirmado o no está disponible.");
+            if (pedido.ClienteId != req.ClienteId) throw new FiscalException("El cliente debe coincidir con el pedido.");
+            destinoPedido = pedido.DireccionEntrega;
+            if (destinoPedido is not null && req.DireccionEntrega is not null && req.DireccionEntrega != destinoPedido)
+                return Conflict(new { error = "Cambió la dirección del pedido. Actualizá el pedido antes de confirmar la venta." });
         }
+        var destino = destinoPedido ?? DireccionesEntrega.Resolver(cliente, req.DireccionEntrega);
         ComprobanteFiscal? fiscal = req.EmitirFactura ? await fiscalSvc.ConfirmarBorradorAsync(req, userId) : null;
 
         var items = new List<ItemVenta>();
@@ -151,6 +158,7 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
         var venta = new Venta
         {
             PedidoId = req.PedidoId,
+            DireccionEntrega = destino,
             ClienteId = req.ClienteId,
             VendedorId = req.VendedorId,
             FechaEntrega = req.FechaEntrega, DiasPlazoPago = plazo,
@@ -220,5 +228,5 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
         v.Cobranzas.SelectMany(CobranzaRules.Movimientos).ToList(),
         v.EstadoEntrega, v.RepartidorId, v.Repartidor?.Nombre, v.FechaEntregado, v.MedioEnvio,
         v.EmitirFactura, v.Iva, v.CreditoAplicado,
-        v.Comprobantes.OrderByDescending(c => c.FechaCreacion).FirstOrDefault()?.Estado, v.DiasPlazoPago, v.HoraEntregaDesde, v.HoraEntregaHasta);
+        v.Comprobantes.OrderByDescending(c => c.FechaCreacion).FirstOrDefault()?.Estado, v.DiasPlazoPago, v.HoraEntregaDesde, v.HoraEntregaHasta, v.DireccionEntrega);
 }

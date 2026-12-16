@@ -1,5 +1,6 @@
 'use client'
 
+import { DireccionEntrega } from '@/components/interno/DireccionEntrega'
 import { EntregaPactada, horarioEntrega } from '@/components/interno/EntregaPactada'
 import { EstadoCuentaCliente } from '@/components/interno/EstadoCuentaCliente'
 
@@ -52,6 +53,7 @@ function PedidoDetalleForm({ pedido, clienteNombre, vendedorNombre }: {
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [direccionEntrega, setDireccionEntrega] = useState(pedido.direccionEntrega ?? '')
   const [clienteId, setClienteId] = useState(pedido.clienteId)
   const [fecha, setFecha] = useState(pedido.fecha)
   const [fechaEntrega, setFechaEntrega] = useState(pedido.fechaEntrega)
@@ -105,7 +107,7 @@ function PedidoDetalleForm({ pedido, clienteNombre, vendedorNombre }: {
     if (!fecha || !fechaEntrega || (hasta && hasta <= desde)) { setError('Revisá las fechas y el horario de entrega.'); return }
     setSaving(true); setError('')
     try {
-      await updatePedidoCompleto(pedido.id, { clienteId, vendedorId: pedido.vendedorId, fecha, fechaEntrega,
+      await updatePedidoCompleto(pedido.id, { clienteId, direccionEntrega: direccionEntrega || undefined, vendedorId: pedido.vendedorId, fecha, fechaEntrega,
         horaEntregaDesde: desde, horaEntregaHasta: hasta, items, observaciones })
       setEditing(false)
     } catch (e) {
@@ -116,7 +118,7 @@ function PedidoDetalleForm({ pedido, clienteNombre, vendedorNombre }: {
   function cancelEdit() {
     setItems(pedido.items)
     setObservaciones(pedido.observaciones ?? '')
-    setClienteId(pedido.clienteId); setFecha(pedido.fecha); setFechaEntrega(pedido.fechaEntrega)
+    setDireccionEntrega(pedido.direccionEntrega ?? ''); setClienteId(pedido.clienteId); setFecha(pedido.fecha); setFechaEntrega(pedido.fechaEntrega)
     setDesde(pedido.horaEntregaDesde ?? ''); setHasta(pedido.horaEntregaHasta ?? '')
     setError(''); setProductoId(''); setCantidad(''); setPrecio('')
     setEditing(false)
@@ -160,6 +162,7 @@ function PedidoDetalleForm({ pedido, clienteNombre, vendedorNombre }: {
             <p className="font-bold text-[oklch(0.42_0.14_240)] tabular-nums text-lg">{formatPeso(originalTotal)}</p>
           </div>
         </div>
+        {pedido.direccionEntrega && <p className="mt-3 text-sm">Dirección de entrega: {pedido.direccionEntrega}</p>}
         {pedido.observaciones && (
           <div className="mt-4 pt-4 border-t border-[oklch(0.93_0.01_240)]">
             <p className="text-xs font-medium text-[oklch(0.5_0.04_240)] mb-0.5">Observaciones</p>
@@ -187,10 +190,11 @@ function PedidoDetalleForm({ pedido, clienteNombre, vendedorNombre }: {
             <fieldset disabled={saving} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="text-sm">Fecha del pedido *<input required type="date" value={fecha} onChange={e => setFecha(e.target.value)} className={fieldClass} /></label>
-              <label className="text-sm">Cliente *<select required value={clienteId} onChange={e => setClienteId(e.target.value)} className={fieldClass}>
+              <label className="text-sm">Cliente *<select required value={clienteId} onChange={e => { setClienteId(e.target.value); setDireccionEntrega('') }} className={fieldClass}>
                 {data.clientes.filter(c => c.activo && (canManageData || isEncargado || c.vendedorId === vendedorId)).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
               </select></label>
             </div>
+            <DireccionEntrega cliente={data.clientes.find(c => c.id === clienteId)} valor={direccionEntrega} onChange={setDireccionEntrega} guardada={clienteId === pedido.clienteId ? pedido.direccionEntrega : undefined} />
             <EntregaPactada fecha={fechaEntrega} desde={desde} hasta={hasta} onChange={(f,d,h) => { setFechaEntrega(f); setDesde(d); setHasta(h) }} />
             <div className="border border-dashed border-[oklch(0.85_0.03_240)] rounded-lg p-4 space-y-3">
               <p className="text-xs font-medium text-[oklch(0.45_0.04_240)]">Agregar producto</p>

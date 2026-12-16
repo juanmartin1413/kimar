@@ -120,7 +120,8 @@ public class VentaService(KimarDbContext db, StockService stockSvc)
         var totalCobrado = venta.Cobranzas.SelectMany(c => c.Imputaciones).Sum(i => i.Monto);
         if (nuevoTotal < totalCobrado) return new(false, "El total no puede ser menor a lo ya cobrado.");
         if (venta.ClienteId != req.ClienteId && totalCobrado > 0) return new(false, "No se puede cambiar el cliente de una venta con pagos.");
-        if (!await db.Clientes.AnyAsync(c => c.Id == req.ClienteId && c.Activo) || !await db.Vendedores.AnyAsync(v => v.Id == req.VendedorId && v.Activo)) return new(false, "Cliente o vendedor inválido.");
+        var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Id == req.ClienteId && c.Activo);
+        if (cliente is null || !await db.Vendedores.AnyAsync(v => v.Id == req.VendedorId && v.Activo)) return new(false, "Cliente o vendedor inválido.");
 
         var viejos = venta.Items
             .GroupBy(i => (i.ProductoId, i.CalidadId))
@@ -161,6 +162,9 @@ public class VentaService(KimarDbContext db, StockService stockSvc)
         if (venta.ClienteId != req.ClienteId)
             foreach (var c in venta.Cobranzas) c.ClienteId = req.ClienteId;
 
+        if (!venta.EmitirFactura && (req.DireccionEntrega is not null || venta.ClienteId != req.ClienteId))
+            venta.DireccionEntrega = DireccionesEntrega.Resolver(cliente, req.DireccionEntrega,
+                venta.ClienteId == cliente.Id ? venta.DireccionEntrega : null);
         venta.ClienteId = req.ClienteId;
         venta.VendedorId = req.VendedorId;
         venta.FechaEntrega = req.FechaEntrega;

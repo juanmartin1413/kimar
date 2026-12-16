@@ -42,7 +42,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
                 c.Id, c.Nombre, c.Calle, c.Altura, c.Localidad, c.Provincia,
                 c.Telefono1, c.Telefono2, c.Email, c.Cuit,
                 c.VendedorId, c.Vendedor != null ? c.Vendedor.Nombre : null,
-                c.Activo, c.FechaCreacion, c.RequiereFactura, c.RazonSocial, c.DomicilioFiscal, c.CondicionIva, c.DiasPlazoPago, c.CodigoPostal))
+                c.Activo, c.FechaCreacion, c.RequiereFactura, c.RazonSocial, c.DomicilioFiscal, c.CondicionIva, c.DiasPlazoPago, c.CodigoPostal, c.DireccionesAlternativas))
             .ToListAsync();
 
         return Ok(list);
@@ -60,7 +60,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
         }
         return Ok(new ClienteDto(c.Id, c.Nombre, c.Calle, c.Altura, c.Localidad, c.Provincia,
             c.Telefono1, c.Telefono2, c.Email, c.Cuit,
-            c.VendedorId, c.Vendedor?.Nombre, c.Activo, c.FechaCreacion, c.RequiereFactura, c.RazonSocial, c.DomicilioFiscal, c.CondicionIva, c.DiasPlazoPago, c.CodigoPostal));
+            c.VendedorId, c.Vendedor?.Nombre, c.Activo, c.FechaCreacion, c.RequiereFactura, c.RazonSocial, c.DomicilioFiscal, c.CondicionIva, c.DiasPlazoPago, c.CodigoPostal, c.DireccionesAlternativas));
     }
 
     [HttpPost]
@@ -74,6 +74,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
         {
             DiasPlazoPago = req.DiasPlazoPago,
             Nombre = req.Nombre,
+            DireccionesAlternativas = DireccionesEntrega.Normalizar(req.DireccionesAlternativas),
             RequiereFactura = req.RequiereFactura, RazonSocial = req.RazonSocial, DomicilioFiscal = req.DomicilioFiscal, CondicionIva = req.CondicionIva,
             Calle = req.Calle,
             Altura = req.Altura,
@@ -91,7 +92,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = cliente.Id },
             new ClienteDto(cliente.Id, cliente.Nombre, cliente.Calle, cliente.Altura, cliente.Localidad,
                 cliente.Provincia, cliente.Telefono1, cliente.Telefono2, cliente.Email, cliente.Cuit,
-                cliente.VendedorId, null, cliente.Activo, cliente.FechaCreacion, cliente.RequiereFactura, cliente.RazonSocial, cliente.DomicilioFiscal, cliente.CondicionIva, cliente.DiasPlazoPago, cliente.CodigoPostal));
+                cliente.VendedorId, null, cliente.Activo, cliente.FechaCreacion, cliente.RequiereFactura, cliente.RazonSocial, cliente.DomicilioFiscal, cliente.CondicionIva, cliente.DiasPlazoPago, cliente.CodigoPostal, cliente.DireccionesAlternativas));
     }
 
     [HttpPut("{id}")]
@@ -107,6 +108,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
         if (req.RazonSocial is not null) c.RazonSocial = req.RazonSocial;
         if (req.DomicilioFiscal is not null) c.DomicilioFiscal = req.DomicilioFiscal;
         if (req.CondicionIva.HasValue) c.CondicionIva = req.CondicionIva;
+        if (req.DireccionesAlternativas is not null) c.DireccionesAlternativas = DireccionesEntrega.Normalizar(req.DireccionesAlternativas);
         if (req.Nombre is not null) c.Nombre = req.Nombre;
         if (req.Calle is not null) c.Calle = req.Calle;
         if (req.Altura is not null) c.Altura = req.Altura;
@@ -127,7 +129,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
 
         await db.SaveChangesAsync();
         return Ok(new ClienteDto(c.Id, c.Nombre, c.Calle, c.Altura, c.Localidad, c.Provincia,
-            c.Telefono1, c.Telefono2, c.Email, c.Cuit, c.VendedorId, null, c.Activo, c.FechaCreacion, c.RequiereFactura, c.RazonSocial, c.DomicilioFiscal, c.CondicionIva, c.DiasPlazoPago, c.CodigoPostal));
+            c.Telefono1, c.Telefono2, c.Email, c.Cuit, c.VendedorId, null, c.Activo, c.FechaCreacion, c.RequiereFactura, c.RazonSocial, c.DomicilioFiscal, c.CondicionIva, c.DiasPlazoPago, c.CodigoPostal, c.DireccionesAlternativas));
     }
 
     [HttpDelete("{id}")]

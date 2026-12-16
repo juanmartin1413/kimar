@@ -10,6 +10,7 @@ import { generateId } from '@/lib/storage'
 import { Trash2, ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { EstadoCuentaCliente } from '@/components/interno/EstadoCuentaCliente'
+import { DireccionEntrega } from '@/components/interno/DireccionEntrega'
 import { EntregaPactada } from '@/components/interno/EntregaPactada'
 
 
@@ -20,6 +21,7 @@ export default function NuevoPedidoPage() {
 
   const vendedorIdDefault = data.vendedores.find(v => v.usuarioId === usuario?.id)?.id ?? ''
 
+  const [direccionEntrega, setDireccionEntrega] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [vendedorId, setVendedorId] = useState(vendedorIdDefault)
   const [fecha, setFecha] = useState(today())
@@ -41,6 +43,7 @@ export default function NuevoPedidoPage() {
   const stockInsuficiente = cantidadNum > stockActual && stockActual > 0
 
   function onClienteChange(id: string) {
+    setDireccionEntrega('')
     setClienteId(id)
     const cliente = data.clientes.find(c => c.id === id)
     setVendedorId(cliente?.vendedorId ?? vendedorIdDefault)
@@ -77,7 +80,7 @@ export default function NuevoPedidoPage() {
     if (horaEntregaHasta && horaEntregaHasta <= horaEntregaDesde) { setError('Revisá el horario de entrega.'); return }
     setSaving(true); setError('')
     try {
-    await addPedido({ clienteId, vendedorId: usuario?.rol === 'vendedor' ? vendedorIdDefault : vendedorId, fecha, fechaEntrega, horaEntregaDesde, horaEntregaHasta, items, observaciones: observaciones || undefined })
+    await addPedido({ clienteId, direccionEntrega: direccionEntrega || undefined, vendedorId: usuario?.rol === 'vendedor' ? vendedorIdDefault : vendedorId, fecha, fechaEntrega, horaEntregaDesde, horaEntregaHasta, items, observaciones: observaciones || undefined })
     router.push('/interno/pedidos')
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar.'); setSaving(false) }
   }
@@ -134,6 +137,7 @@ export default function NuevoPedidoPage() {
             </p>}
           </div>
           <EstadoCuentaCliente clienteId={clienteId} />
+          <DireccionEntrega cliente={data.clientes.find(c => c.id === clienteId)} valor={direccionEntrega} onChange={setDireccionEntrega} />
           <EntregaPactada fecha={fechaEntrega} desde={horaEntregaDesde} hasta={horaEntregaHasta} onChange={(f,d,h) => { setFechaEntrega(f); setDesde(d); setHasta(h) }} />
 
         </div>

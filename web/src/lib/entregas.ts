@@ -29,7 +29,8 @@ export function esEnvioExterno(medio?: MedioEnvio): boolean {
 }
 
 // "Calle 123, Localidad" — omite las partes que falten.
-export function direccionCliente(v: { calle?: string; altura?: string; localidad?: string }): string {
+export function direccionCliente(v: { direccionEntrega?: string; calle?: string; altura?: string; localidad?: string }): string {
+  if (v.direccionEntrega) return v.direccionEntrega
   const calle = [v.calle, v.altura].filter(Boolean).join(' ').trim()
   return [calle, v.localidad].filter(Boolean).join(', ')
 }

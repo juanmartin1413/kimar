@@ -48,6 +48,7 @@ export default function ClienteForm({ initial, vendedores, onSave, onCancel, onB
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const { addCliente, updateCliente } = useData()
+  const [alternativas, setAlternativas] = useState((initial?.direccionesAlternativas ?? []).join('\n'))
   const [form, setForm] = useState({
     diasPlazoPago: initial?.diasPlazoPago ?? 15,
     nombre: initial?.nombre ?? '',
@@ -81,10 +82,11 @@ export default function ClienteForm({ initial, vendedores, onSave, onCancel, onB
     }
     gate.current = true; setSaving(true); onBusy?.(true); setError('')
     try {
+    const cliente = { ...form, direccionesAlternativas: alternativas.split('\n').map(d => d.trim()).filter(Boolean) }
     if (initial) {
-      await updateCliente(initial.id, form)
+      await updateCliente(initial.id, cliente)
     } else {
-      await addCliente(form)
+      await addCliente(cliente)
     }
     markWorkSaved(); onSave()
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar el cliente.') }
@@ -132,6 +134,11 @@ export default function ClienteForm({ initial, vendedores, onSave, onCancel, onB
           </select>
         </div>
       </div>
+
+      <label className={labelClass}>Direcciones de entrega alternativas
+        <textarea className={fieldClass} rows={2} value={alternativas} onChange={e => setAlternativas(e.target.value)}
+          placeholder="Una dirección completa por línea, con calle, altura y localidad" />
+      </label>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>

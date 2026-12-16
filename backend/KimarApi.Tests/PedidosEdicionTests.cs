@@ -3,6 +3,7 @@ using KimarApi.Controllers;
 using KimarApi.Data;
 using KimarApi.Models.DTOs;
 using KimarApi.Models.Entities;
+using KimarApi.Services;
 using KimarApi.Services.Facturacion;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -33,6 +34,43 @@ public class PedidosEdicionTests
         f.Db.Add(pedido); await f.Db.SaveChangesAsync();
         return (pedido, new(f.Cliente.Id, f.Venta.VendedorId, FiscalRules.Hoy.AddDays(-1), "",
             [new(producto.Id, "Nombre no confiable", 2.5m, 150)], FiscalRules.Hoy.AddDays(2), new(10, 0), new(12, 0)));
+    }
+
+    [TestMethod]
+    public async Task DestinoDelPedidoLlegaAlRemitoAunqueCambieLaFicha()
+    {
+        await using var f = await Fixture.Create();
+        var (pedido, req) = await Preparar(f);
+        f.Cliente.Calle = "Local 123";
+        const string deposito = "Deposito 456, CABA";
+        f.Cliente.DireccionesAlternativas = [deposito];
+        await f.Db.SaveChangesAsync();
+        var pedidos = Controller(f.Db, f.User);
+        await Assert.ThrowsExceptionAsync<FiscalException>(() => pedidos.Create(req));
+        await Assert.ThrowsExceptionAsync<FiscalException>(() => pedidos.Create(req with { DireccionEntrega = "Otra calle" }));
+        await pedidos.UpdateCompleto(pedido.Id, req with { DireccionEntrega = deposito });
+        f.Cliente.DireccionesAlternativas = [];
+        await f.Db.SaveChangesAsync();
+        Assert.AreEqual("Local 123", DireccionesEntrega.Resolver(f.Cliente, null));
+
+        var stock = new StockService(f.Db);
+        var ventas = new VentasController(f.Db, stock, new VentaService(f.Db, stock), f.Service)
+            { ControllerContext = pedidos.ControllerContext };
+        var venta = new CreateVentaRequest(pedido.Id, f.Cliente.Id, pedido.VendedorId, req.FechaEntrega,
+            null, null, [new(req.Items[0].ProductoId, "Langostino", 2, 150)]);
+        Assert.IsInstanceOfType(await ventas.Create(venta with { DireccionEntrega = "Local 123" }), typeof(ConflictObjectResult));
+        Assert.IsInstanceOfType(await ventas.Create(venta), typeof(CreatedAtActionResult));
+        var guardada = await f.Db.Ventas.Include(v => v.Cliente).Include(v => v.Vendedor).Include(v => v.Items)
+            .SingleAsync(v => v.PedidoId == pedido.Id);
+        Assert.AreEqual(deposito, guardada.DireccionEntrega);
+        StringAssert.Contains(System.Text.Encoding.Latin1.GetString(RemitoPdf.Render(guardada)), deposito);
+        var preparacion = (OkObjectResult)await ventas.GetPreparacion(req.FechaEntrega, req.FechaEntrega);
+        Assert.AreEqual(deposito, ((IEnumerable<VentaPreparacionDto>)preparacion.Value!).Single().DireccionEntrega);
+        guardada.EstadoEntrega = KimarApi.Models.EstadosEntrega.Listo;
+        await f.Db.SaveChangesAsync();
+        var reparto = new EntregasController(f.Db, null!, null!) { ControllerContext = pedidos.ControllerContext };
+        var entregas = (OkObjectResult)await reparto.GetAll(req.FechaEntrega, req.FechaEntrega);
+        Assert.AreEqual(deposito, ((IEnumerable<VentaEntregaDto>)entregas.Value!).Single().DireccionEntrega);
     }
 
     [TestMethod]

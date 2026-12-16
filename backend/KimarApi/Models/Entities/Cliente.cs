@@ -5,6 +5,8 @@ namespace KimarApi.Models.Entities;
 
 public class Cliente
 {
+    public string[]? DireccionesAlternativas { get; set; }
+
     public int DiasPlazoPago { get; set; } = 15;
     public bool RequiereFactura { get; set; }
     [MaxLength(200)] public string? RazonSocial { get; set; }

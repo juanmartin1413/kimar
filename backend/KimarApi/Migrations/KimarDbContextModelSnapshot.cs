@@ -201,6 +201,9 @@ namespace KimarApi.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(15);
 
+                    b.Property<string[]>("DireccionesAlternativas")
+                        .HasColumnType("text[]");
+
                     b.Property<string>("DomicilioFiscal")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -1271,6 +1274,9 @@ namespace KimarApi.Migrations
                     b.Property<Guid>("ClienteId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("DireccionEntrega")
+                        .HasColumnType("text");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1802,6 +1808,9 @@ namespace KimarApi.Migrations
 
                     b.Property<int>("DiasPlazoPago")
                         .HasColumnType("integer");
+
+                    b.Property<string>("DireccionEntrega")
+                        .HasColumnType("text");
 
                     b.Property<bool>("EmitirFactura")
                         .HasColumnType("boolean");

@@ -5,6 +5,8 @@ namespace KimarApi.Models.Entities;
 
 public class Pedido
 {
+    public string? DireccionEntrega { get; set; }
+
     public TimeOnly? HoraEntregaDesde { get; set; }
     public TimeOnly? HoraEntregaHasta { get; set; }
     public DateOnly FechaEntrega { get; set; }

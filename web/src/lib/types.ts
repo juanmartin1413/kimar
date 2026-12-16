@@ -17,6 +17,7 @@ export interface Vendedor {
 }
 
 export interface Cliente {
+  direccionesAlternativas?: string[]
   diasPlazoPago?: number
   requiereFactura?: boolean
   razonSocial?: string
@@ -70,6 +71,7 @@ export interface ItemPedido {
 export type EstadoPedido = 'pendiente' | 'confirmado' | 'cancelado'
 
 export interface Pedido {
+  direccionEntrega?: string
   horaEntregaDesde?: string
   horaEntregaHasta?: string
   fechaEntrega: string
@@ -113,6 +115,7 @@ export interface Cobranza {
 }
 
 export interface Venta {
+  direccionEntrega?: string
   diasPlazoPago?: number
   emitirFactura?: boolean
   iva?: number
@@ -334,6 +337,7 @@ export interface ItemPreparacion {
 }
 
 export interface VentaPreparacion {
+  direccionEntrega?: string
   id: string
   horaEntregaDesde?: string
   horaEntregaHasta?: string
@@ -357,6 +361,7 @@ export interface RepartidorLite {
 }
 
 export interface VentaEntrega {
+  direccionEntrega?: string
   id: string
   horaEntregaDesde?: string
   horaEntregaHasta?: string
@@ -382,6 +387,7 @@ export interface VentaEntrega {
 
 // ── Edición completa de venta (solo admin) ──────────────────────────────────
 export interface UpdateVentaCompletaPayload {
+  direccionEntrega?: string
   clienteId: string
   vendedorId: string
   horaEntregaDesde?: string

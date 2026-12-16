@@ -73,14 +73,15 @@ public class EntregasController(KimarDbContext db, EntregaService entregaSvc, Ad
 
         return Ok(ventas.Select(v => new VentaEntregaDto(
             v.Id, v.FechaEntrega,
-            v.Cliente?.Nombre ?? "", v.Cliente?.Calle, v.Cliente?.Altura, v.Cliente?.Localidad,
+            v.Cliente?.Nombre ?? "", v.DireccionEntrega ?? v.Cliente?.Calle,
+            v.DireccionEntrega is null ? v.Cliente?.Altura : null, v.DireccionEntrega is null ? v.Cliente?.Localidad : null,
             v.Cliente?.Telefono1, v.Cliente?.Telefono2,
             v.Vendedor?.Nombre ?? "", v.NroRemito, v.Observaciones,
             v.EstadoEntrega, v.RepartidorId, v.Repartidor?.Nombre, v.MedioEnvio, v.FechaListo, v.FechaEntregado,
             v.Items.Select(i => new ItemPreparacionDto(
                 i.ProductoId, i.Producto?.Nombre ?? i.Descripcion, i.Descripcion,
                 i.CalidadId, i.Calidad?.Nombre, i.Cantidad, i.Producto?.Unidad ?? "kg")).ToList(),
-            documentos[v.Id].Select(AdjuntosController.Map).ToList(), v.HoraEntregaDesde, v.HoraEntregaHasta)));
+            documentos[v.Id].Select(AdjuntosController.Map).ToList(), v.HoraEntregaDesde, v.HoraEntregaHasta, v.DireccionEntrega)));
     }
 
     [HttpPost("{ventaId}/listo")]

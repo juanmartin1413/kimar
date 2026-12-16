@@ -60,7 +60,7 @@ public static class RemitoPdf
         NewPage();
         Lines("CLIENTE", true); Lines(venta.Cliente.Nombre, true);
         var c = venta.Cliente;
-        Lines(string.Join(" - ", new[] { $"{c.Calle} {c.Altura}".Trim(), c.Localidad, c.Provincia, c.CodigoPostal }.Where(s => !string.IsNullOrWhiteSpace(s))));
+        Lines(venta.DireccionEntrega ?? string.Join(" - ", new[] { $"{c.Calle} {c.Altura}".Trim(), c.Localidad, c.Provincia, c.CodigoPostal }.Where(s => !string.IsNullOrWhiteSpace(s))));
         if (!string.IsNullOrWhiteSpace(c.Cuit)) Lines($"CUIT: {c.Cuit}");
         if (!string.IsNullOrWhiteSpace(c.Telefono1)) Lines($"Tel: {c.Telefono1}");
         Lines($"Vendedor: {venta.Vendedor.Nombre}"); y -= 20;

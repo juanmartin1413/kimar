@@ -18,7 +18,7 @@ public record PedidoDto(
     string Estado,
     string? Observaciones,
     DateTime FechaCreacion,
-    IList<ItemPedidoDto> Items, DateOnly FechaEntrega = default, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null);
+    IList<ItemPedidoDto> Items, DateOnly FechaEntrega = default, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null, string? DireccionEntrega = null);
 
 public record ItemPedidoRequest(
     Guid ProductoId,
@@ -31,7 +31,7 @@ public record CreatePedidoRequest(
     Guid VendedorId,
     DateOnly Fecha,
     string? Observaciones,
-    IList<ItemPedidoRequest> Items, DateOnly FechaEntrega = default, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null);
+    IList<ItemPedidoRequest> Items, DateOnly FechaEntrega = default, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null, string? DireccionEntrega = null);
 
 public record UpdatePedidoRequest(
     string? Estado,

@@ -15,6 +15,7 @@ import { AdjuntosVenta } from '@/components/interno/AdjuntosVenta'
 import { Trash2, ArrowLeft, AlertTriangle, Lock, Info } from 'lucide-react'
 import Link from 'next/link'
 import { EstadoCuentaCliente } from '@/components/interno/EstadoCuentaCliente'
+import { DireccionEntrega } from '@/components/interno/DireccionEntrega'
 import { EntregaPactada } from '@/components/interno/EntregaPactada'
 import { AdjuntosPago } from '@/components/interno/AdjuntosPago'
 import { cn } from '@/lib/utils'
@@ -58,6 +59,7 @@ function EditVentaForm({ ventaId }: { ventaId: string }) {
   const cobradasExistentes = data.cobranzas.filter(c => c.ventaId === ventaId && c.estado === 'cobrado')
   const totalCobrado = cobradasExistentes.reduce((s, c) => s + c.monto, 0)
 
+  const [direccionEntrega, setDireccionEntrega] = useState(venta.direccionEntrega ?? '')
   const [clienteId, setClienteId] = useState(venta.clienteId)
   const [vendedorId, setVendedorId] = useState(venta.vendedorId)
   const [fechaEntrega, setFechaEntrega] = useState(venta.fechaEntrega)
@@ -103,6 +105,7 @@ function EditVentaForm({ ventaId }: { ventaId: string }) {
   }, [productoId])
 
   function onClienteChange(id: string) {
+    setDireccionEntrega('')
     setClienteId(id)
     const cliente = data.clientes.find(c => c.id === id)
     if (cliente?.vendedorId) setVendedorId(cliente.vendedorId)
@@ -153,6 +156,7 @@ function EditVentaForm({ ventaId }: { ventaId: string }) {
       if (puedeEditarProductos) {
         await updateVentaCompleta(ventaId, {
           clienteId,
+          direccionEntrega: direccionEntrega || undefined,
           vendedorId,
           fechaEntrega, horaEntregaDesde, horaEntregaHasta,
           nroRemito: nroRemito || null,
@@ -269,6 +273,7 @@ function EditVentaForm({ ventaId }: { ventaId: string }) {
         </div>
 
         <EstadoCuentaCliente clienteId={clienteId} />
+        {puedeEditarTodo ? <DireccionEntrega cliente={data.clientes.find(c => c.id === clienteId)} valor={direccionEntrega} onChange={setDireccionEntrega} guardada={clienteId === venta.clienteId ? venta.direccionEntrega : undefined} /> : venta.direccionEntrega && <p>Dirección de entrega: {venta.direccionEntrega}</p>}
         <EntregaPactada disabled={!puedeEditarTodo} fecha={fechaEntrega} desde={horaEntregaDesde} hasta={horaEntregaHasta} onChange={(f,d,h) => { setFechaEntrega(f); setDesde(d); setHasta(h) }} />
         {venta.emitirFactura && <p className="rounded-lg bg-blue-50 p-3 text-sm">{correccionFiscal ? 'NC total autorizada: ajustá los productos, guardá los cambios y emití la factura de reemplazo al pie de esta página.' : 'Para corregir productos, emití una NC total por corrección fiscal y esperá su autorización.'}</p>}
         {/* Productos */}

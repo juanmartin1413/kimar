@@ -5,6 +5,8 @@ namespace KimarApi.Models.Entities;
 
 public class Venta
 {
+    public string? DireccionEntrega { get; set; }
+
     public bool EmitirFactura { get; set; }
     public Guid? OperacionId { get; set; }
     [MaxLength(64)] public string? HuellaOperacion { get; set; }

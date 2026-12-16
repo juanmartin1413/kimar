@@ -47,7 +47,7 @@ public record VentaDto(
     string? RepartidorNombre,
     DateTime? FechaEntregado,
     string MedioEnvio,
-    bool EmitirFactura = false, decimal Iva = 0, decimal CreditoAplicado = 0, string? EstadoFiscal = null, int DiasPlazoPago = 15, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null);
+    bool EmitirFactura = false, decimal Iva = 0, decimal CreditoAplicado = 0, string? EstadoFiscal = null, int DiasPlazoPago = 15, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null, string? DireccionEntrega = null);
 
 public record ItemVentaRequest(
     Guid ProductoId,
@@ -72,7 +72,8 @@ public record CreateVentaRequest(
     string? Observaciones,
     IList<ItemVentaRequest> Items,
     IList<CobranzaRequest>? Cobranzas = null,
-    bool EmitirFactura = false, Guid? BorradorFiscalId = null, Guid? OperacionId = null, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null);
+    bool EmitirFactura = false, Guid? BorradorFiscalId = null, Guid? OperacionId = null, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? DireccionEntrega = null);
 
 public record UpdateVentaRequest(
     string? NroRemito,
@@ -101,7 +102,7 @@ public record VentaPreparacionDto(
     Guid? RepartidorId,
     string? RepartidorNombre,
     string MedioEnvio,
-    IList<ItemPreparacionDto> Items, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null);
+    IList<ItemPreparacionDto> Items, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null, string? DireccionEntrega = null);
 
 // ── Edición completa de venta (solo admin) ───────────────────────────────────
 // Id null = cuota nueva. Solo se envían las cuotas pendientes deseadas; las cobradas no se tocan.
@@ -120,4 +121,4 @@ public record UpdateVentaCompletaRequest(
     string? NroFactura,
     string? Observaciones,
     IList<ItemVentaRequest> Items,
-    IList<PlanCobroItemRequest>? Cobranzas = null, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null);
+    IList<PlanCobroItemRequest>? Cobranzas = null, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null, string? DireccionEntrega = null);
