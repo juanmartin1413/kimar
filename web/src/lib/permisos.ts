@@ -7,6 +7,10 @@ export function canManageData(rol?: Rol): boolean {
   return rol === 'admin' || rol === 'gestor'
 }
 
+export function canCrearVenta(rol?: Rol): boolean {
+  return canManageData(rol) || rol === 'encargado'
+}
+
 export function canSeeReportes(rol?: Rol): boolean {
   return rol === 'admin'
 }
@@ -75,6 +79,6 @@ export const RUTAS_PERMITIDAS_POR_ROL: Partial<Record<Rol, string[]>> = {
 
 export function rutaPermitida(rol: Rol | undefined, pathname: string): boolean {
   const rutas = rol ? RUTAS_PERMITIDAS_POR_ROL[rol] : undefined
-  if ((rol === 'vendedor' || rol === 'encargado') && (pathname === '/interno/ventas/nueva' || pathname.startsWith('/interno/ventas/nueva/'))) return false
+  if (!canCrearVenta(rol) && (pathname === '/interno/ventas/nueva' || pathname.startsWith('/interno/ventas/nueva/'))) return false
   return !rutas || rutas.some(r => pathname === r || pathname.startsWith(`${r}/`))
 }

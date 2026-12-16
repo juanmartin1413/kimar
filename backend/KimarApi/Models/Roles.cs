@@ -16,6 +16,7 @@ public static class Roles
     // Combinaciones para atributos [Authorize(Roles = ...)]
     public const string Gestion = "admin,gestor";
     public const string GestionYDeposito = "admin,gestor,deposito";
+    public const string AltaVenta = Gestion + "," + Encargado;
     public const string Comercial = "admin,gestor,vendedor,encargado";
     public const string GestionYReparto = "admin,gestor,repartidor";
     public const string Preparacion = "admin,gestor,deposito,encargado";

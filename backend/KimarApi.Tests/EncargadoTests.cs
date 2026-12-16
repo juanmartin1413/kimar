@@ -47,10 +47,47 @@ public class EncargadoTests
             Assert.IsTrue(Permitido<EntregasController>(metodo, Roles.Encargado), metodo);
             Assert.IsFalse(Permitido<EntregasController>(metodo, Roles.Vendedor), metodo);
         }
-        Assert.IsFalse(Permitido<VentasController>(nameof(VentasController.Create), Roles.Encargado));
+        Assert.IsTrue(Permitido<VentasController>(nameof(VentasController.Create), Roles.Encargado));
+        Assert.IsFalse(Permitido<VentasController>(nameof(VentasController.Create), Roles.Vendedor));
+        Assert.IsFalse(Permitido<VentasController>(nameof(VentasController.UpdateCompleta), Roles.Encargado));
+        Assert.IsTrue(Permitido<ProductosController>(nameof(ProductosController.GetCalidades), Roles.Encargado));
         Assert.IsFalse(Permitido<ClientesController>(nameof(ClientesController.Create), Roles.Encargado));
         Assert.IsTrue(Permitido<ComisionesController>(nameof(ComisionesController.Historial), Roles.Encargado));
         Assert.IsFalse(Permitido<ComisionesController>(nameof(ComisionesController.Preview), Roles.Encargado));
+    }
+
+    [TestMethod]
+    public async Task EncargadoRegistraVentaDirectaConCalidadYVendedorDelCliente()
+    {
+        await using var f = await Fixture.Create();
+        f.Cliente.Vendedor = f.Venta.Vendedor;
+        var manolo = new Vendedor { Nombre = "Manolo", UsuarioId = f.User };
+        var producto = new Producto { Nombre = "Langostino" };
+        var calidad = new Calidad { Producto = producto, Nombre = "Seco" };
+        f.Db.AddRange(manolo, calidad);
+        await f.Db.SaveChangesAsync();
+        var stock = new StockService(f.Db);
+        var ventas = Como(new VentasController(f.Db, stock, new VentaService(f.Db, stock), f.Service), f.User);
+        var venta = new CreateVentaRequest(null, f.Cliente.Id, f.Venta.VendedorId, FiscalRules.Hoy, null, null,
+            [new(producto.Id, producto.Nombre, 2, 150, calidad.Id)]);
+        Assert.IsInstanceOfType(await ventas.Create(venta with { VendedorId = manolo.Id }), typeof(BadRequestObjectResult));
+        Assert.IsInstanceOfType(await ventas.Create(venta), typeof(CreatedAtActionResult));
+        var guardada = await f.Db.Ventas.Include(v => v.Items).SingleAsync(v => v.Id != f.Venta.Id);
+        Assert.IsNull(guardada.PedidoId);
+        Assert.AreEqual(f.Cliente.VendedorId, guardada.VendedorId);
+        Assert.AreEqual(calidad.Id, guardada.Items.Single().CalidadId);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(guardada.NroRemito));
+
+        var revision = (OkObjectResult)await ventas.PreviewFactura(new(f.Cliente.Id, venta.Items,
+            new("Cliente", "20123456786", 1, "Calle 1"), [producto.Nombre]));
+        var borrador = (ComprobanteFiscalDto)revision.Value!;
+        var conFactura = venta with { EmitirFactura = true, BorradorFiscalId = borrador.Id, OperacionId = Guid.NewGuid() };
+        Assert.IsInstanceOfType(await ventas.Create(conFactura), typeof(CreatedAtActionResult));
+        Assert.IsInstanceOfType(await ventas.Create(conFactura), typeof(OkObjectResult));
+        await f.Processor(new FakeArca()).ProcessAsync(borrador.Id, default);
+        var comprobante = await f.Db.ComprobantesFiscales.AsNoTracking().SingleAsync(c => c.Id == borrador.Id);
+        Assert.AreEqual("autorizado", comprobante.Estado);
+        Assert.IsInstanceOfType(await ventas.EstadoFacturaAlta(comprobante.VentaId!.Value), typeof(OkObjectResult));
     }
 
     [TestMethod]

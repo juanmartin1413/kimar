@@ -10,13 +10,13 @@ export const resourceRoles: Partial<Record<Resource, Rol[]>> = {
   clientes: commercial, productos: [...commercial, 'deposito'], vendedores: commercial, pedidos: commercial,
   ventas: commercial, cobranzas: commercial, usuarios: ['admin'], proveedores: warehouse,
   gastosFijos: management, instanciasGasto: management, movimientosStock: warehouse, stockPorProducto: warehouse,
-  compromisosProveedor: management, formasPagoProveedor: management, compras: management, calidades: warehouse,
+  compromisosProveedor: management, formasPagoProveedor: management, compras: management, calidades: [...warehouse, 'encargado'],
 }
 export function resourcesForRoute(path: string, rol?: Rol): Resource[] {
   const section = path.split('/')[2]
   const dependencies: Record<string, Resource[]> = {
     clientes: ['clientes', 'vendedores'], 'cuenta-corriente': ['clientes', 'vendedores', 'ventas'],
-    ventas: ['ventas', 'clientes', 'vendedores', 'productos', 'cobranzas', 'calidades', 'stockPorProducto'],
+    ventas: ['ventas', 'pedidos', 'clientes', 'vendedores', 'productos', 'cobranzas', 'calidades', 'stockPorProducto'],
     pedidos: ['pedidos', 'clientes', 'vendedores', 'productos', 'ventas', 'stockPorProducto'],
     'recepcion-pagos': ['clientes'], cobranzas: ['cobranzas', 'clientes', 'ventas'], productos: ['productos', 'calidades'],
     proveedores: ['proveedores', 'compromisosProveedor', 'formasPagoProveedor'],

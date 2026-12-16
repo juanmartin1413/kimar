@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
 import { ItemVenta } from '@/lib/types'
 import { formatPeso, formatFecha, today, addDaysIso } from '@/lib/format'
@@ -21,6 +22,7 @@ import { esperarFactura } from '@/lib/esperarFactura'
 
 
 export default function NuevaVentaPage() {
+  const { isEncargado, canVerStock, usuario } = useAuth()
   const { data, addVenta, getStockActual, getStockTotal, getCalidadesDelProducto } = useData()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -109,7 +111,8 @@ export default function NuevaVentaPage() {
     setDatosFacturaEditados(null)
     const cliente = data.clientes.find(c => c.id === id)
     setEmitirFactura(cliente?.requiereFactura ?? false)
-    if (cliente?.vendedorId) setVendedorId(cliente.vendedorId)
+    if (isEncargado) setVendedorId(cliente?.vendedorId ?? data.vendedores.find(v => v.usuarioId === usuario?.id && v.activo)?.id ?? '')
+    else if (cliente?.vendedorId) setVendedorId(cliente.vendedorId)
   }
 
   function onPedidoSelect(pid: string) {
@@ -188,10 +191,8 @@ export default function NuevaVentaPage() {
     let resultado = 'sin_factura'
     if (emitirFactura) {
       setGeneratingInvoice(true)
-      resultado = await esperarFactura(async signal => {
-        const response = await api.get<{ items: ComprobanteFiscal[] }>(`/api/facturacion?ventaId=${encodeURIComponent(result.id)}`, signal)
-        return response.items.find(c => c.tipo === 1 && !c.reemplazaId)
-      }, controller.signal)
+      resultado = await esperarFactura(signal =>
+        api.get<{ estado: string }>(`/api/ventas/${result.id}/factura/estado-alta`, signal), controller.signal)
     }
     if (controller.signal.aborted) return
     router.replace(`/interno/ventas?registro=${resultado}&venta=${encodeURIComponent(result.id)}`)
@@ -220,7 +221,7 @@ export default function NuevaVentaPage() {
     const generation = ++previewGeneration.current
     try {
       // El servidor valida los datos y prepara el borrador; todavía no registra la venta ni emite ante ARCA.
-      const result = await api.post<ComprobanteFiscal>('/api/facturacion/preview', JSON.parse(facturaInput))
+      const result = await api.post<ComprobanteFiscal>('/api/ventas/factura/preview', JSON.parse(facturaInput))
       if (generation !== previewGeneration.current) return
       setPreview(result); setReviewedInput(facturaInput); setShowWarning(true)
     } catch (e) {
@@ -277,7 +278,7 @@ export default function NuevaVentaPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-[oklch(0.35_0.06_240)] mb-1">Vendedor *</label>
-              <select value={vendedorId} onChange={e => setVendedorId(e.target.value)} className={fieldClass}>
+              <select disabled={isEncargado} value={vendedorId} onChange={e => setVendedorId(e.target.value)} className={fieldClass}>
                 {data.vendedores.map(v => (
                   <option key={v.id} value={v.id}>{v.nombre}</option>
                 ))}
@@ -348,7 +349,7 @@ export default function NuevaVentaPage() {
                 ))}
               </select>
             )}
-            {selectedProduct && (
+            {selectedProduct && canVerStock && (
               <div className={`text-xs px-3 py-2 rounded ${stockActual < 0 ? 'bg-amber-100 text-amber-900' : stockActual === 0 ? 'bg-red-100 text-red-800' : stockInsuficiente ? 'bg-orange-100 text-orange-800' : 'bg-green-100 text-green-800'}`}>
                 <span className="font-semibold">Stock {calidadId ? 'de esta calidad' : 'actual'}: {stockActual.toFixed(2)} {unidadLabel.toLowerCase()}</span>
                 {stockActual < 0 && <span> — ⚠ Stock negativo</span>}

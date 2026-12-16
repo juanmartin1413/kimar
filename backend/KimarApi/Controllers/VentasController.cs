@@ -90,11 +90,31 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
                 i.CalidadId, i.Calidad?.Nombre, i.Cantidad, i.Producto?.Unidad ?? "kg")).ToList(), v.HoraEntregaDesde, v.HoraEntregaHasta, v.DireccionEntrega)));
     }
 
+    [HttpPost("factura/preview")]
+    [Authorize(Roles = Roles.AltaVenta)]
+    public async Task<IActionResult> PreviewFactura(PreviewFacturaRequest req)
+    {
+        var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        return Ok(FacturacionService.Map(await fiscalSvc.PreviewAsync(req, userId)));
+    }
+
+    [HttpGet("{ventaId:guid}/factura/estado-alta")]
+    [Authorize(Roles = Roles.AltaVenta)]
+    public async Task<IActionResult> EstadoFacturaAlta(Guid ventaId)
+    {
+        var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        var estado = await db.ComprobantesFiscales.Where(c => c.VentaId == ventaId && c.UsuarioId == userId
+            && c.Origen == "venta" && c.Tipo == 1 && c.ReemplazaId == null)
+            .Select(c => new { estado = c.Estado }).SingleOrDefaultAsync();
+        return estado is null ? NotFound() : Ok(estado);
+    }
+
     [HttpPost]
-    [Authorize(Roles = "admin,gestor")]
+    [Authorize(Roles = Roles.AltaVenta)]
     public async Task<IActionResult> Create([FromBody] CreateVentaRequest req)
     {
         var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!);
+        var esEncargado = User.FindFirst("rol")?.Value == Roles.Encargado;
         FiscalRules.ValidateItems(req.Items);
         if (!CobranzaRules.HorarioValido(req.FechaEntrega, req.HoraEntregaDesde, req.HoraEntregaHasta)) throw new FiscalException("Revisá la fecha y el horario de entrega.");
         if (req.Cobranzas?.Count > 0) throw new FiscalException("El compromiso se genera automáticamente. Registrá los pagos desde Cobranzas.");
@@ -116,6 +136,7 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
         var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Id == req.ClienteId && c.Activo);
         if (cliente is null || !await db.Vendedores.AnyAsync(v => v.Id == req.VendedorId))
             throw new FiscalException("Cliente o vendedor inválido.");
+        Guid? vendedorPedido = null;
         string? destinoPedido = null;
         if (req.PedidoId.HasValue)
         {
@@ -125,9 +146,16 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
             if (pedido is null || pedido.Estado != "pendiente" || await db.Ventas.AnyAsync(v => v.PedidoId == req.PedidoId))
                 throw new FiscalException("El pedido ya fue confirmado o no está disponible.");
             if (pedido.ClienteId != req.ClienteId) throw new FiscalException("El cliente debe coincidir con el pedido.");
+            vendedorPedido = pedido.VendedorId;
             destinoPedido = pedido.DireccionEntrega;
             if (destinoPedido is not null && req.DireccionEntrega is not null && req.DireccionEntrega != destinoPedido)
                 return Conflict(new { error = "Cambió la dirección del pedido. Actualizá el pedido antes de confirmar la venta." });
+        }
+        if (esEncargado)
+        {
+            var vendedorAsignado = vendedorPedido ?? cliente.VendedorId ?? await db.Vendedores
+                .Where(v => v.UsuarioId == userId && v.Activo).Select(v => v.Id).FirstOrDefaultAsync();
+            if (req.VendedorId != vendedorAsignado) return BadRequest(new { error = "Revisá el vendedor asignado al pedido o cliente." });
         }
         var destino = destinoPedido ?? DireccionesEntrega.Resolver(cliente, req.DireccionEntrega);
         ComprobanteFiscal? fiscal = req.EmitirFactura ? await fiscalSvc.ConfirmarBorradorAsync(req, userId) : null;
