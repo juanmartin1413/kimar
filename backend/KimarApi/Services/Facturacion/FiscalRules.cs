@@ -8,6 +8,7 @@ namespace KimarApi.Services.Facturacion;
 
 public class FiscalException(string message) : Exception(message);
 public class ArcaTransientException(string message) : Exception(message);
+public class ArcaSecuenciaException(string message) : ArcaTransientException(message);
 public class ArcaRejectedException(string message) : Exception(message);
 
 public static class FiscalRules

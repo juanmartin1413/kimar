@@ -62,6 +62,42 @@ public class FiscalTests
         Assert.IsNotNull(c.RutaPdf); Assert.AreEqual("00001-00000001", f.Venta.NroFactura);
     }
     [TestMethod]
+    [DataRow("desconocido", 0, "rechazado")]
+    [DataRow("arca_10016", 0, "rechazado")]
+    [DataRow("verificacion_manual", 0, "rechazado")]
+    [DataRow("verificacion_manual", 1, "requiere_atencion")]
+    public async Task VerificacionNoReemite(string origen, int ultimo, string esperado)
+    {
+        await using var f = await Fixture.Create();
+        var c = Fixture.Document(f.Venta.Id, f.Cliente.Id);
+        c.Numero = 1;
+        c.Estado = "desconocido";
+        if (origen != "verificacion_manual")
+            c.Historial.Add(new IntentoFiscal { Numero = 1, Resultado = origen,
+                Detalle = "Resultado de ARCA pendiente de conciliación: 10016: El número o fecha no corresponde." });
+        f.Db.Add(c);
+        await f.Db.SaveChangesAsync();
+        if (origen == "verificacion_manual")
+        {
+            var controller = new FacturacionController(f.Db, f.Service, f.Config) { ControllerContext = new ControllerContext {
+                HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, f.User.ToString())], "test")) }
+            }};
+            Assert.IsInstanceOfType(await controller.Verificar(c.Id), typeof(AcceptedResult));
+        }
+        var arca = new FakeArca { Offline = true, LastNumber = ultimo };
+        await f.Processor(arca).ProcessAsync(c.Id, default);
+        Assert.AreEqual("desconocido", c.Estado);
+        Assert.AreEqual(1L, c.Numero);
+        arca.Offline = false;
+        c.ProximoIntento = DateTime.UtcNow.AddSeconds(-1);
+        await f.Db.SaveChangesAsync();
+        await f.Processor(arca).ProcessAsync(c.Id, default);
+        Assert.AreEqual(esperado, c.Estado);
+        Assert.AreEqual(ultimo == 0 ? (long?)null : 1L, c.Numero);
+        Assert.IsNull(c.ProximoIntento);
+        Assert.AreEqual(0, arca.Emissions);
+    }
+    [TestMethod]
     public async Task TransientRetriesDoNotStopAfterTwelve()
     {
         await using var f = await Fixture.Create();

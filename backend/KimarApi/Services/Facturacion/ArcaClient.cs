@@ -194,7 +194,9 @@ public class ArcaClient(HttpClient http, FiscalConfig config) : IArcaClient
         if (detail is not null && Value(detail, "Resultado") == "A") return Authorization(detail, "CAE", "CAEFchVto");
         var codes = res.Descendants().Where(x => x.Name.LocalName == "Code").Select(x => x.Value).ToList();
         // Numeración / reproceso: no liberar un número potencialmente autorizado.
-        if (codes.Any(x => x is "10016" or "10008" or "500" or "501" or "502") || detail is null && codes.Count == 0)
+        if (codes.Contains("10016"))
+            throw new ArcaSecuenciaException("Resultado de ARCA pendiente de conciliación: " + Messages(res));
+        if (codes.Any(x => x is "10008" or "500" or "501" or "502") || detail is null && codes.Count == 0)
             throw new ArcaTransientException("Resultado de ARCA pendiente de conciliación: " + Messages(res));
         throw new ArcaRejectedException("ARCA rechazó el comprobante: " + Messages(res));
     }

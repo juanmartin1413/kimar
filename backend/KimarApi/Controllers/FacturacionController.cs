@@ -140,13 +140,20 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
         return Accepted(new { id = req.SolicitudId });
     }
     [HttpPost("{id:guid}/reintentar")]
-    public async Task<IActionResult> Reintentar(Guid id)
+    public Task<IActionResult> Reintentar(Guid id) => ProgramarIntento(id, false);
+
+    [HttpPost("{id:guid}/verificar")]
+    public Task<IActionResult> Verificar(Guid id) => ProgramarIntento(id, true);
+
+    private async Task<IActionResult> ProgramarIntento(Guid id, bool soloVerificar)
     {
         var c = await db.ComprobantesFiscales.FindAsync(id);
         if (c is null || (c.VentaId is null && !(c.Origen == "libre" && c.ConfirmadoEn != null))) return NotFound();
         await using var gate = new FiscalLock(db, FiscalRules.LockKey($"{c.Ambiente}:{c.CuitEmisor}:{c.PuntoVenta}:{c.Tipo}"));
         if (!await gate.TryAcquireAsync(HttpContext.RequestAborted)) return Conflict(new { error = "Hay una emisión en curso. Volvé a consultar." });
         await db.Entry(c).ReloadAsync();
+        if (soloVerificar && (c.Numero is null || c.Cae is not null))
+            return Conflict(new { error = "La reserva cambió. Actualizá el listado para ver el resultado." });
         if (c.Estado == "rechazado") throw new FiscalException("Corregí los datos rechazados antes de reintentar.");
         if (c.Estado == "autorizado")
         {
@@ -154,7 +161,8 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
             c.RutaPdf = null; // solo regenerar documento, nunca emitir de nuevo
         }
         else { c.Estado = c.Numero.HasValue ? "desconocido" : "pendiente"; c.ProximoIntento = DateTime.UtcNow; }
-        db.IntentosFiscales.Add(new() { ComprobanteFiscalId = c.Id, Resultado = "reintento_manual", Detalle = $"Solicitado por {UserId}" });
+        db.IntentosFiscales.Add(new() { ComprobanteFiscalId = c.Id, Numero = c.Numero,
+            Resultado = soloVerificar ? "verificacion_manual" : "reintento_manual", Detalle = $"Solicitado por {UserId}" });
         await db.SaveChangesAsync();
         return Accepted(FacturacionService.Map(c));
     }

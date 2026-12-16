@@ -38,6 +38,8 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
                 authorization = await arca.ConsultarAsync(c, ct);
                 if (authorization is null && await arca.UltimoAsync(c, ct) >= c.Numero)
                     throw new FiscalException("La numeración avanzó sin poder recuperar este comprobante. Requiere conciliación.");
+                if (authorization is null && await RequiereCorreccionTrasConsultaAsync(c, ct))
+                    throw new ArcaRejectedException("ARCA confirmó que el número reservado no está autorizado. Revisá la fecha y los datos en «Corregir y confirmar».");
             }
             if (authorization is null)
             {
@@ -101,12 +103,27 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
         {
             c.Estado = c.Numero.HasValue ? "desconocido" : "pendiente";
             c.UltimoError = ex is ArcaTransientException ? ex.Message : "Error de comunicación con ARCA. Se verificará la emisión y se reintentará automáticamente.";
-            attempt.Resultado = c.Estado; attempt.Detalle = c.UltimoError;
+            attempt.Resultado = ex is ArcaSecuenciaException ? "arca_10016" : c.Estado;
+            attempt.Detalle = c.UltimoError;
             await db.SaveChangesAsync(CancellationToken.None);
         }
         // Los errores de persistencia no se convierten en rechazos: queda en_proceso y se concilia.
         if (c.Estado == "autorizado") await SavePdfAsync(c, ct);
     }
+    private async Task<bool> RequiereCorreccionTrasConsultaAsync(ComprobanteFiscal c, CancellationToken ct)
+    {
+        // Una corrección puede volver a reservar el mismo número. Solo cuenta su ciclo actual.
+        var historial = db.IntentosFiscales.Where(i => i.ComprobanteFiscalId == c.Id);
+        var correccion = await historial.Where(i => i.Resultado == "correccion")
+            .MaxAsync(i => (DateTime?)i.Fecha, ct);
+        return await historial.Where(i => i.Numero == c.Numero && (correccion == null || i.Fecha > correccion))
+            .AnyAsync(i => i.Resultado == "verificacion_manual" || i.Resultado == "arca_10016" ||
+                // Compatibilidad con intentos guardados antes de identificar el 10016 por código.
+                (i.Resultado == "desconocido" && i.Detalle != null &&
+                 (i.Detalle.StartsWith("Resultado de ARCA pendiente de conciliación: 10016:") ||
+                  i.Detalle.Contains("; 10016:"))), ct);
+    }
+
     private async Task SavePdfAsync(ComprobanteFiscal c, CancellationToken ct)
     {
         if (c.RutaPdf is not null && File.Exists(Path.Combine(config.StorageRoot, c.RutaPdf))) return;
