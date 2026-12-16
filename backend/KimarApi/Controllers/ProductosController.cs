@@ -89,7 +89,7 @@ public class ProductosController(KimarDbContext db) : ControllerBase
     // (los endpoints públicos de lista de precios), solo bajo estas rutas protegidas.
 
     [HttpGet("{productoId}/calidades")]
-    [Authorize(Roles = "admin,gestor")]
+    [Authorize(Roles = KimarApi.Models.Roles.GestionYDeposito)]
     public async Task<IActionResult> GetCalidades(Guid productoId)
     {
         var list = await db.Calidades

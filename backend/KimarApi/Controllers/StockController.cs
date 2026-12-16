@@ -28,11 +28,10 @@ public class StockController(KimarDbContext db, StockService stockSvc) : Control
             var calidadesProducto = calidades.Where(c => c.ProductoId == p.Id).ToList();
             var stocksProducto = stocks.Where(s => s.ProductoId == p.Id).ToList();
 
-            if (calidadesProducto.Count == 0)
+            var stockBase = stocksProducto.FirstOrDefault(x => x.CalidadId == null);
+            if (calidadesProducto.Count == 0 || stockBase is not null)
             {
-                var s = stocksProducto.FirstOrDefault(x => x.CalidadId == null);
-                result.Add(BuildStockDto(p, null, null, s));
-                continue;
+                result.Add(BuildStockDto(p, null, calidadesProducto.Count == 0 ? null : "Sin clasificar", stockBase));
             }
 
             foreach (var c in calidadesProducto.Where(c => c.Activo))
@@ -201,11 +200,12 @@ public class StockController(KimarDbContext db, StockService stockSvc) : Control
             var calidadesProducto = calidades.Where(c => c.ProductoId == p.Id).ToList();
             var stocksProducto = stocks.Where(s => s.ProductoId == p.Id).ToList();
 
-            if (calidadesProducto.Count == 0)
+            var stockBase = stocksProducto.FirstOrDefault(x => x.CalidadId == null);
+            var conteoBase = realMap.GetValueOrDefault((p.Id, (Guid?)null));
+            if (calidadesProducto.Count == 0 || stockBase is not null || conteoBase is not null)
             {
-                var s = stocksProducto.FirstOrDefault(x => x.CalidadId == null);
-                result.Add(BuildAuditoriaDto(p, null, null, s?.Cantidad ?? 0, realMap.GetValueOrDefault((p.Id, (Guid?)null))));
-                continue;
+                result.Add(BuildAuditoriaDto(p, null, calidadesProducto.Count == 0 ? null : "Sin clasificar",
+                    stockBase?.Cantidad ?? 0, conteoBase));
             }
 
             foreach (var c in calidadesProducto.Where(c => c.Activo))

@@ -144,6 +144,9 @@ public static class SeedData
         // ── Clientes ──────────────────────────────────────────────────────────
         db.Clientes.AddRange(ClientesSeed.GetAll(vMarcos.Id, vLuciano.Id, vManuel.Id));
 
+        await using var transaction = await db.Database.BeginTransactionAsync();
         await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlRawAsync(Migrations.CargarCalidadesGlaseado.InsertarFaltantes);
+        await transaction.CommitAsync();
     }
 }
