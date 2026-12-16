@@ -24,7 +24,7 @@ public class CalidadesGlaseadoTests
         f.Db.Add(new StockPorProducto { Producto = producto, Cantidad = 14 });
         f.Db.Add(new Producto { Nombre = "Calamar Entero" });
         await f.Db.SaveChangesAsync();
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync("20261216000100_CargarCalidadesGlaseado");
 
         var calidades = await f.Db.Calidades.AsNoTracking().ToListAsync();
         CollectionAssert.AreEquivalent(new[] { " seco ", "De 4 a 5", "De 3.5 a 5" },
