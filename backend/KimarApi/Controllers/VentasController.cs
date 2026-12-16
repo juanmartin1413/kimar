@@ -134,7 +134,8 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
             }
         }
         var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Id == req.ClienteId && c.Activo);
-        if (cliente is null || !await db.Vendedores.AnyAsync(v => v.Id == req.VendedorId))
+        var habilitados = db.Vendedores.HabilitadosParaVenta();
+        if (cliente is null || !await habilitados.AnyAsync(v => v.Id == req.VendedorId))
             throw new FiscalException("Cliente o vendedor inválido.");
         Guid? vendedorPedido = null;
         string? destinoPedido = null;
@@ -153,8 +154,11 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
         }
         if (esEncargado)
         {
-            var vendedorAsignado = vendedorPedido ?? cliente.VendedorId ?? await db.Vendedores
-                .Where(v => v.UsuarioId == userId && v.Activo).Select(v => v.Id).FirstOrDefaultAsync();
+            var vendedorAsignado = await habilitados
+                .Where(v => v.Id == vendedorPedido || v.Id == cliente.VendedorId || v.UsuarioId == userId)
+                .OrderByDescending(v => vendedorPedido.HasValue && v.Id == vendedorPedido)
+                .ThenByDescending(v => cliente.VendedorId.HasValue && v.Id == cliente.VendedorId)
+                .Select(v => v.Id).FirstOrDefaultAsync();
             if (req.VendedorId != vendedorAsignado) return BadRequest(new { error = "Revisá el vendedor asignado al pedido o cliente." });
         }
         var destino = destinoPedido ?? DireccionesEntrega.Resolver(cliente, req.DireccionEntrega);

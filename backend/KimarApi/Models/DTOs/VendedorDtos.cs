@@ -5,7 +5,8 @@ public record VendedorDto(
     string Nombre,
     Guid? UsuarioId,
     string? UsuarioEmail,
-    bool Activo);
+    bool Activo,
+    bool? HabilitadoParaVenta = null);
 
 public record CreateVendedorRequest(string Nombre, Guid? UsuarioId);
 

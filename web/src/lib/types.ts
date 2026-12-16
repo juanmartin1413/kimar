@@ -10,6 +10,7 @@ export interface Usuario {
 }
 
 export interface Vendedor {
+  habilitadoParaVenta?: boolean
   id: string
   nombre: string
   usuarioId?: string

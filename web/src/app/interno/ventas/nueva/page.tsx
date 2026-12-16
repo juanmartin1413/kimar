@@ -29,7 +29,7 @@ export default function NuevaVentaPage() {
 
   const [direccionEntrega, setDireccionEntrega] = useState('')
   const [clienteId, setClienteId] = useState('')
-  const [vendedorId, setVendedorId] = useState(data.vendedores[0]?.id ?? '')
+  const [vendedorElegido, setVendedorElegido] = useState<string | null>(null)
   const [pedidoId, setPedidoId] = useState('')
   const [fechaEntrega, setFechaEntrega] = useState(today())
   const [horaEntregaDesde, setDesde] = useState('')
@@ -81,7 +81,17 @@ export default function NuevaVentaPage() {
   const facturaInput = emitirFactura && datosFactura ? JSON.stringify(solicitudFactura(clienteId, items, datosFactura)) : ''
   useEffect(() => { setPreview(null); setReviewedInput(''); previewGeneration.current++ }, [facturaInput])
   const previewActual = !!preview && reviewedInput === facturaInput
-  const selectedVendedor = data.vendedores.find(v => v.id === vendedorId)
+  const vendedores = data.vendedores.filter(v => v.habilitadoParaVenta)
+  const vendedorPedido = data.pedidos.find(p => p.id === pedidoId)?.vendedorId
+  const vendedorAsignado = vendedores.find(v => v.id === vendedorPedido)
+    ?? vendedores.find(v => v.id === selectedCliente?.vendedorId)
+  const vendedorPorDefecto = isEncargado
+    ? vendedores.find(v => v.usuarioId === usuario?.id)
+    : (vendedorPedido || selectedCliente?.vendedorId ? undefined : vendedores[0])
+  const selectedVendedor = vendedorElegido === null
+    ? vendedorAsignado ?? vendedorPorDefecto
+    : vendedores.find(v => v.id === vendedorElegido)
+  const vendedorId = selectedVendedor?.id ?? ''
   const calidadesActivas = selectedProduct ? getCalidadesDelProducto(selectedProduct.id).filter(c => c.activo) : []
   const requiereCalidad = calidadesActivas.length > 1
   const stockActual = selectedProduct
@@ -111,8 +121,7 @@ export default function NuevaVentaPage() {
     setDatosFacturaEditados(null)
     const cliente = data.clientes.find(c => c.id === id)
     setEmitirFactura(cliente?.requiereFactura ?? false)
-    if (isEncargado) setVendedorId(cliente?.vendedorId ?? data.vendedores.find(v => v.usuarioId === usuario?.id && v.activo)?.id ?? '')
-    else if (cliente?.vendedorId) setVendedorId(cliente.vendedorId)
+    if (cliente?.vendedorId || isEncargado) setVendedorElegido(null)
   }
 
   function onPedidoSelect(pid: string) {
@@ -121,7 +130,7 @@ export default function NuevaVentaPage() {
     const p = data.pedidos.find(x => x.id === pid)
     if (!p) return
     onClienteChange(p.clienteId)
-    setVendedorId(p.vendedorId)
+    setVendedorElegido(null)
     setFechaEntrega(p.fechaEntrega)
     setDesde(p.horaEntregaDesde ?? ''); setHasta(p.horaEntregaHasta ?? '')
     setItems(p.items.map(i => ({ ...i, descripcion: i.productoNombre })))
@@ -165,7 +174,7 @@ export default function NuevaVentaPage() {
   }
 
   async function doSave() {
-    if (savingRef.current) return
+    if (savingRef.current || !vendedorId) return
     if (emitirFactura && !previewActual) { setError('Los datos cambiaron. Volvé y registrá la venta para revisar la factura actualizada.'); return }
     savingRef.current = true
     const controller = new AbortController()
@@ -278,8 +287,9 @@ export default function NuevaVentaPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-[oklch(0.35_0.06_240)] mb-1">Vendedor *</label>
-              <select disabled={isEncargado} value={vendedorId} onChange={e => setVendedorId(e.target.value)} className={fieldClass}>
-                {data.vendedores.map(v => (
+              <select required disabled={isEncargado} value={vendedorId} onChange={e => setVendedorElegido(e.target.value)} className={fieldClass}>
+                <option value="">Seleccionar...</option>
+                {vendedores.map(v => (
                   <option key={v.id} value={v.id}>{v.nombre}</option>
                 ))}
               </select>
@@ -481,7 +491,7 @@ export default function NuevaVentaPage() {
             </Link>
             <button
               type="submit"
-              disabled={saving || preparingPreview || !clienteId || items.length === 0 || itemsPendientesCalidad.length > 0}
+              disabled={saving || preparingPreview || !clienteId || !vendedorId || items.length === 0 || itemsPendientesCalidad.length > 0}
               title={itemsPendientesCalidad.length > 0 ? 'Hay ítems que requieren elegir una calidad' : undefined}
               className="flex-1 bg-[oklch(0.42_0.14_240)] hover:bg-[oklch(0.52_0.14_240)] disabled:opacity-50 text-white py-3 rounded-lg text-sm font-semibold transition-colors"
             >

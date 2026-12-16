@@ -57,6 +57,23 @@ public class EncargadoTests
     }
 
     [TestMethod]
+    [DataRow(Roles.Deposito, false)]
+    [DataRow(Roles.Repartidor, false)]
+    [DataRow(Roles.Encargado, true)]
+    [DataRow(Roles.Vendedor, true)]
+    [DataRow(Roles.Admin, true)]
+    [DataRow(Roles.Gestor, true)]
+    public void AltaVentaEvaluaElPerfilActualDelVendedor(string rol, bool habilitado)
+    {
+        var usuario = new Usuario { Rol = rol };
+        var ficha = new Vendedor { Usuario = usuario, UsuarioId = usuario.Id };
+        var vendedores = new[] { ficha }.AsQueryable();
+        Assert.AreEqual(habilitado, vendedores.HabilitadosParaVenta().Any());
+        usuario.Activo = false;
+        Assert.IsFalse(vendedores.HabilitadosParaVenta().Any());
+    }
+
+    [TestMethod]
     public async Task EncargadoRegistraVentaDirectaConCalidadYVendedorDelCliente()
     {
         await using var f = await Fixture.Create();

@@ -15,10 +15,11 @@ public class VendedoresController(KimarDbContext db) : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
+        var habilitados = db.Vendedores.HabilitadosParaVenta().Select(v => v.Id);
         var list = await db.Vendedores
             .Include(v => v.Usuario)
             .Where(v => v.Activo)
-            .Select(v => new VendedorDto(v.Id, v.Nombre, v.UsuarioId, v.Usuario != null ? v.Usuario.Email : null, v.Activo))
+            .Select(v => new VendedorDto(v.Id, v.Nombre, v.UsuarioId, v.Usuario != null ? v.Usuario.Email : null, v.Activo, habilitados.Contains(v.Id)))
             .ToListAsync();
         return Ok(list);
     }
