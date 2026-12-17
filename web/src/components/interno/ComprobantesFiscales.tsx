@@ -9,7 +9,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
 import { notificar } from '@/lib/notificaciones'
 import { api } from '@/lib/api'
-import { formatPeso, formatFecha, today, addDaysIso } from '@/lib/format'
+import { formatPesoFiscal, formatFecha, today, addDaysIso } from '@/lib/format'
 import { ComprobanteFiscal, FiscalConfig, fiscalLabels, fiscalStatusClass } from '@/lib/facturacion'
 import { workHref } from '@/lib/workNavigation'
 import { useListState, useListScroll } from './useListState'
@@ -121,7 +121,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
         <div className="flex flex-wrap justify-between gap-2">
           <div><p className="font-bold">{c.tipo === 3 ? 'NC' : 'FC'} A · {c.numeroCompleto || 'Sin número autorizado'}</p>
             <p className="text-xs font-semibold text-slate-500">{c.origen === 'libre' ? 'Factura libre' : 'Asociada a venta'}</p>
-            <p className="text-sm">{c.datos.receptor.razonSocial} · {formatFecha(c.fecha)} · {formatPeso(c.total)}</p></div>
+            <p className="text-sm">{c.datos.receptor.razonSocial} · {formatFecha(c.fecha)} · {formatPesoFiscal(c.total)}</p></div>
           <div className="flex flex-wrap items-start gap-2">
             {c.estado === 'autorizado' && <EstadoCorreo resumen={envios[c.id]} />}
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${fiscalStatusClass(c.estado, nc?.estado === 'autorizado')}`}>{nc?.estado === 'autorizado' ? 'Acreditada totalmente' : fiscalLabels[c.estado] || c.estado}</span>

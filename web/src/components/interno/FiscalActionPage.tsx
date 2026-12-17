@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
 import { api } from '@/lib/api'
 import { notificar } from '@/lib/notificaciones'
-import { formatPeso, today } from '@/lib/format'
+import { formatPesoFiscal, today } from '@/lib/format'
 import { ComprobanteFiscal } from '@/lib/facturacion'
 import { opcionesNc } from '@/lib/notaCredito'
 import { markWorkSaved } from '@/lib/workNavigation'
@@ -44,7 +44,7 @@ function FiscalAction({ c, action, preview }: { c: ComprobanteFiscal; action: Ac
   return <WorkPage title={action === 'nc' ? 'Emitir nota de crédito total' : 'Revisar y confirmar factura'} fallback="/interno/facturacion" editable busy={busy}>
     <fieldset disabled={busy} className="min-w-0 space-y-5">
           {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
-          <div className="rounded-xl border bg-blue-50 p-4"><p className="font-semibold">{selected.c.numeroCompleto || 'Comprobante sin número'} · {selected.c.datos.receptor.razonSocial}</p><p>{selected.c.origen === 'libre' ? 'Factura libre' : 'Asociada a venta'} · Total: <strong>{formatPeso(selected.c.total)}</strong></p></div>
+          <div className="rounded-xl border bg-blue-50 p-4"><p className="font-semibold">{selected.c.numeroCompleto || 'Comprobante sin número'} · {selected.c.datos.receptor.razonSocial}</p><p>{selected.c.origen === 'libre' ? 'Factura libre' : 'Asociada a venta'} · Total: <strong>{formatPesoFiscal(selected.c.total)}</strong></p></div>
           {selected.action === 'reemplazar' && sinCambios && !confirmarSinCambios && <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4" role="alert">
             <p>La venta no ha sido modificada respecto a lo reflejado en la factura original. Ajustá los productos que hagan falta para emitir una factura de reemplazo actualizada.</p>
             <div className="flex flex-wrap gap-2"><button className={primary} onClick={() => setConfirmarSinCambios(true)}>Emitir de todas formas</button><button className={button} onClick={() => { router.push('/interno/ventas/' + selected.c.ventaId + '#productos'); document.getElementById('productos')?.scrollIntoView({ behavior: 'smooth' }) }}>Editar venta</button></div>

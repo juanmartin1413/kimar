@@ -7,7 +7,7 @@ import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
 import { api } from '@/lib/api'
-import { today, formatPeso } from '@/lib/format'
+import { today, formatPesoFiscal } from '@/lib/format'
 import { ComprobanteFiscal, FiscalConfig, ReceptorFiscal, receptorCliente, fiscalLabels, roundMoney, ActividadFiscal, DatosEmision, conceptoLabels, unidadesFactura, fechaFiscal } from '@/lib/facturacion'
 import { FacturaResumen, ReceptorFields } from './FacturaEditor'
 import { safeReturn } from '@/lib/workNavigation'
@@ -277,7 +277,7 @@ export function FacturaLibreForm() {
         </fieldset></div>
       </section>
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        {sectionHeader('items', 'Detalle de ítems', `${rows.length} ítem${rows.length === 1 ? '' : 's'} · Neto ${formatPeso(neto)}`)}
+        {sectionHeader('items', 'Detalle de ítems', `${rows.length} ítem${rows.length === 1 ? '' : 's'} · Neto ${formatPesoFiscal(neto)}`)}
         <div id="section-items" hidden={!expanded.items}><fieldset disabled={busy || !!isNc} className="space-y-4 p-4">
         {rows.map((row, index) => <div key={row.key} className="space-y-3 rounded-lg border p-3">
           <div className="flex items-center justify-between"><h3 className="font-medium">Ítem {index + 1}</h3><button type="button" className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40" disabled={rows.length === 1} onClick={() => setRows(rows.filter(r => r.key !== row.key))}><Trash2 size={16} aria-hidden="true" />Quitar</button></div>
@@ -292,13 +292,13 @@ export function FacturaLibreForm() {
             <label className="text-sm">Unidad<select required className={field} value={row.unidad} onChange={e => updateRow(row.key, { unidad: e.target.value })}>{Object.entries(unidadesFactura).map(([value, label]) => <option key={value} value={value}>{label}</option>)}{!unidadesFactura[row.unidad] && <option value={row.unidad}>{row.unidad}</option>}</select></label>
             <label className="text-sm">Cantidad<input required type="number" min="0.01" max="1000000" step="0.01" className={field} value={row.cantidad || ''} onChange={e => updateRow(row.key, { cantidad: Number(e.target.value) })} /></label>
             <label className="text-sm">Precio unitario neto (sin IVA)<input required type="number" min="0.01" max="100000000" step="0.01" className={field} value={row.precioUnitario || ''} onChange={e => updateRow(row.key, { precioUnitario: Number(e.target.value) })} /></label>
-            <p className="self-end py-2 text-sm">Neto: {formatPeso(roundMoney(row.cantidad * row.precioUnitario))}</p>
+            <p className="self-end py-2 text-sm">Neto: {formatPesoFiscal(roundMoney(row.cantidad * row.precioUnitario))}</p>
           </div>
         </div>)}
         <button type="button" className={`${primary} inline-flex items-center gap-2 hover:bg-blue-800`} disabled={rows.length >= 200} onClick={() => setRows([...rows, emptyRow()])}><Plus size={18} aria-hidden="true" />Agregar ítem</button>
         </fieldset></div>
       </section>
-      <p className="rounded-lg bg-blue-50 p-4">Neto: {formatPeso(neto)} · IVA 21%: {formatPeso(roundMoney(neto * .21))} · <strong>Total: {formatPeso(roundMoney(neto + roundMoney(neto * .21)))}</strong></p>
+      <p className="rounded-lg bg-blue-50 p-4">Neto: {formatPesoFiscal(neto)} · IVA 21%: {formatPesoFiscal(roundMoney(neto * .21))} · <strong>Total: {formatPesoFiscal(roundMoney(neto + roundMoney(neto * .21)))}</strong></p>
       <div className="flex flex-wrap gap-3"><Link className={button} href={returnTo}>Cancelar</Link><button className={primary} disabled={busy || rows.length === 0 || (!source && !!config?.error) || (!!sourceId && !source)}>{busy ? 'Preparando revisión…' : 'Revisar factura'}</button></div>
     </form>}
   </section>

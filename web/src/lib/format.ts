@@ -7,6 +7,17 @@ export function formatPeso(value: number): string {
   }).format(value)
 }
 
+const pesosFiscales = new Intl.NumberFormat('es-AR', {
+  style: 'currency',
+  currency: 'ARS',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+export function formatPesoFiscal(value: number): string {
+  return pesosFiscales.format(value)
+}
+
 export function formatFecha(iso: string): string {
   if (!iso) return ''
   const [y, m, d] = iso.split('-')
