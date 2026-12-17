@@ -34,7 +34,7 @@ public class CatalogoDiciembreTests
         var actualizado = await f.Db.Productos.SingleAsync(p => p.Nombre == "Tubo de Calamar - IQF - KIMAR");
         Assert.AreEqual(tubo.Id, actualizado.Id);
         Assert.AreEqual(16500m, actualizado.PrecioKg);
-        Assert.AreEqual(7, actualizado.Orden);
+        Assert.AreEqual(2, actualizado.Orden);
         var historico = await f.Db.ItemsVenta.SingleAsync(i => i.Id == item.Id);
         Assert.AreEqual(tubo.Id, historico.ProductoId);
         Assert.AreEqual(calidad.Id, historico.CalidadId);

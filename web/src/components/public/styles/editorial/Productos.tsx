@@ -19,7 +19,7 @@ function two(n: number) {
 }
 
 export default function Productos() {
-  const { activos, porCategoria, descargarLista } = useProductos()
+  const { activos, porCategoria, secciones, descargarLista } = useProductos()
 
   // La fecha se resuelve sólo en el cliente para evitar diferencias de hidratación.
   const [edicion, setEdicion] = useState<string | null>(null)
@@ -76,17 +76,16 @@ export default function Productos() {
 
       {/* Grupos */}
       <section className={container}>
-        {porCategoria.map(({ categoria, items }, i) => (
+        {secciones.map(({ id, categoria, items }) => (
           <section
-            key={categoria}
-            id={categoria}
-            aria-labelledby={`cat-${categoria}`}
+            key={id}
+            id={id}
+            aria-labelledby={`cat-${id}`}
             className="scroll-mt-28 grid grid-cols-1 md:grid-cols-12 gap-x-10 border-b border-pub-line py-12 md:py-16"
           >
             <div className="md:col-span-3">
               <Reveal>
-                <p className="font-pub-display text-sm tracking-[0.2em] text-pub-accent">{two(i + 1)}</p>
-                <h2 id={`cat-${categoria}`} className="mt-2 font-pub-display text-3xl md:text-4xl leading-tight text-pub-heading">
+                <h2 id={`cat-${id}`} className="mt-2 font-pub-display text-3xl md:text-4xl leading-tight text-pub-heading">
                   {categoriaLabels[categoria]}
                 </h2>
                 <p className="mt-3 text-xs uppercase tracking-[0.2em] text-pub-muted-2">

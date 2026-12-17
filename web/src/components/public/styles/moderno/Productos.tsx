@@ -7,7 +7,7 @@ import { precioLabel, useProductos } from '@/components/public/shared/useProduct
 import Reveal from '@/components/public/shared/Reveal'
 
 export default function Productos() {
-  const { activos, porCategoria, descargarLista } = useProductos()
+  const { activos, porCategoria, secciones, descargarLista } = useProductos()
 
   return (
     <div className="bg-pub-bg">
@@ -60,8 +60,8 @@ export default function Productos() {
 
       {/* Groups */}
       <div className="max-w-6xl mx-auto px-6 pt-16 pb-20 space-y-16">
-        {porCategoria.map(({ categoria, items }) => (
-          <section key={categoria} id={categoria} className="scroll-mt-32">
+        {secciones.map(({ id, categoria, items }) => (
+          <section key={id} id={id} className="scroll-mt-32">
             <Reveal effect="fade">
               <div className="flex items-baseline gap-3 mb-6">
                 <h2 className="font-pub-display font-extrabold tracking-tight text-3xl text-pub-heading">

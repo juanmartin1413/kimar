@@ -143,7 +143,7 @@ function DataSession({ children }: { children: React.ReactNode }) {
       productos: prev.productos.map(p => {
         const item = items.find(i => i.id === p.id)
         return item ? { ...p, orden: item.orden } : p
-      }),
+      }).sort((a, b) => a.orden - b.orden),
     }))
     await api.put('/api/productos/reorden', items)
   }

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { seedData } from '@/lib/seed'
 import type { CategoriaProducto } from '@/lib/types'
 import { buildFlyerHTML } from './flyer'
-import { categoriaOrden } from './content'
 
 export type ProductoPublico = (typeof seedData.productos)[number]
 
@@ -26,10 +25,9 @@ export function useProductos() {
 
   const activos = useMemo(() => productos.filter(p => p.activo), [productos])
 
-  /** Productos activos agrupados por categoría, en el orden canónico y sin categorías vacías. */
+  // Índice de categorías en orden de aparición, con sus totales.
   const porCategoria = useMemo(() => {
     const grupos = new Map<CategoriaProducto, ProductoPublico[]>()
-    for (const cat of categoriaOrden) grupos.set(cat, [])
     for (const p of activos) {
       const cat = (p.categoria as CategoriaProducto) ?? 'otros'
       if (!grupos.has(cat)) grupos.set(cat, [])
@@ -38,6 +36,24 @@ export function useProductos() {
     return [...grupos.entries()]
       .filter(([, items]) => items.length > 0)
       .map(([categoria, items]) => ({ categoria, items }))
+  }, [activos])
+
+  // Una categoría puede reaparecer más adelante en la lista comercial.
+  const secciones = useMemo(() => {
+    const bloques: { id: string; categoria: CategoriaProducto; items: ProductoPublico[] }[] = []
+    const vistas = new Set<CategoriaProducto>()
+    for (const producto of activos) {
+      const categoria = producto.categoria
+      const ultimo = bloques[bloques.length - 1]
+      if (ultimo?.categoria === categoria) {
+        ultimo.items.push(producto)
+      } else {
+        const id = vistas.has(categoria) ? `${categoria}-${producto.id}` : categoria
+        bloques.push({ id, categoria, items: [producto] })
+        vistas.add(categoria)
+      }
+    }
+    return bloques
   }, [activos])
 
   const descargarLista = useCallback(() => {
@@ -51,7 +67,7 @@ export function useProductos() {
     win.document.close()
   }, [activos])
 
-  return { productos, activos, porCategoria, descargarLista }
+  return { productos, activos, porCategoria, secciones, descargarLista }
 }
 
 export function precioLabel(p: ProductoPublico): string {

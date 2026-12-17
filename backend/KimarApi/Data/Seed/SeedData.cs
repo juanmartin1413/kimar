@@ -104,6 +104,7 @@ public static class SeedData
         await using var transaction = await db.Database.BeginTransactionAsync();
         await db.SaveChangesAsync();
         await db.Database.ExecuteSqlRawAsync(Migrations.ActualizarCatalogoDiciembre.Aplicar);
+        await db.Database.ExecuteSqlRawAsync(Migrations.OrdenCatalogoDiciembre.Aplicar);
         await transaction.CommitAsync();
     }
 }
