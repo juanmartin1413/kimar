@@ -10,7 +10,7 @@ import { Plus, Search, Pencil, Trash2, User, Phone, Mail } from 'lucide-react'
 
 export default function ClientesPage() {
   const { data, deleteCliente } = useData()
-  const { canManageData } = useAuth()
+  const { canManageData, canGestionarClientes } = useAuth()
   const router = useRouter(); useListScroll()
   const [search, setSearch] = useListState('buscar')
   const [vendedorFilter, setVendedorFilter] = useListState('vendedor')
@@ -33,7 +33,7 @@ export default function ClientesPage() {
           <h1 className="text-2xl font-bold text-[oklch(0.2_0.06_240)]">Clientes</h1>
           <p className="text-sm text-[oklch(0.5_0.04_240)]">{activos.length} clientes activos</p>
         </div>
-        {canManageData && (
+        {canGestionarClientes && (
           <button
             onClick={() => router.push(workHref('/interno/clientes/nuevo'))}
             className="flex items-center gap-2 bg-[oklch(0.42_0.14_240)] hover:bg-[oklch(0.52_0.14_240)] text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors"
@@ -76,7 +76,7 @@ export default function ClientesPage() {
                 <th className="text-left py-3 px-4 font-semibold text-[oklch(0.35_0.06_240)] hidden sm:table-cell">Dirección</th>
                 <th className="text-left py-3 px-4 font-semibold text-[oklch(0.35_0.06_240)] hidden md:table-cell">Contacto</th>
                 <th className="text-left py-3 px-4 font-semibold text-[oklch(0.35_0.06_240)]">Vendedor</th>
-                {canManageData && <th className="py-3 px-4" />}
+                {canGestionarClientes && <th className="py-3 px-4" />}
               </tr>
             </thead>
             <tbody>
@@ -119,7 +119,7 @@ export default function ClientesPage() {
                         {getVendedorNombre(c.vendedorId)}
                       </span>
                     </td>
-                    {canManageData && (
+                    {canGestionarClientes && (
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1 justify-end">
                           <button
@@ -128,12 +128,12 @@ export default function ClientesPage() {
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
-                          <button
+                          {canManageData && <button
                             onClick={() => { if (confirm(`¿Eliminar a ${c.nombre}?`)) deleteCliente(c.id) }}
                             className="p-1.5 rounded hover:bg-red-50 text-[oklch(0.5_0.04_240)] hover:text-red-600 transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     )}

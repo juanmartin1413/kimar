@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using KimarApi.Data;
+using KimarApi.Models;
 using KimarApi.Models.DTOs;
 using KimarApi.Models.Entities;
 using KimarApi.Services;
@@ -64,7 +65,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "admin,gestor")]
+    [Authorize(Roles = Roles.Gestion + "," + Roles.Encargado)]
     public async Task<IActionResult> Create([FromBody] CreateClienteRequest req)
     {
         if (req.DiasPlazoPago < 0 || req.DiasPlazoPago > 3650) return BadRequest(new { error = "El plazo debe ser entre 0 y 3650 días." });
@@ -96,12 +97,13 @@ public class ClientesController(KimarDbContext db) : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "admin,gestor")]
+    [Authorize(Roles = Roles.Gestion + "," + Roles.Encargado)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateClienteRequest req)
     {
         var c = await db.Clientes.FindAsync(id);
         if (c is null) return NotFound();
 
+        if (req.Activo.HasValue && req.Activo != c.Activo && User.FindFirst("rol")?.Value == Roles.Encargado) return Forbid();
         if (req.DiasPlazoPago is < 0 or > 3650) return BadRequest(new { error = "El plazo debe ser entre 0 y 3650 días." });
         if (req.DiasPlazoPago.HasValue) c.DiasPlazoPago = req.DiasPlazoPago.Value;
         if (req.RequiereFactura.HasValue) c.RequiereFactura = req.RequiereFactura.Value;

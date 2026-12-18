@@ -51,7 +51,9 @@ public class EncargadoTests
         Assert.IsFalse(Permitido<VentasController>(nameof(VentasController.Create), Roles.Vendedor));
         Assert.IsFalse(Permitido<VentasController>(nameof(VentasController.UpdateCompleta), Roles.Encargado));
         Assert.IsTrue(Permitido<ProductosController>(nameof(ProductosController.GetCalidades), Roles.Encargado));
-        Assert.IsFalse(Permitido<ClientesController>(nameof(ClientesController.Create), Roles.Encargado));
+        Assert.IsTrue(Permitido<ClientesController>(nameof(ClientesController.Create), Roles.Encargado));
+        Assert.IsTrue(Permitido<ClientesController>(nameof(ClientesController.Update), Roles.Encargado));
+        Assert.IsFalse(Permitido<ClientesController>(nameof(ClientesController.Delete), Roles.Encargado));
         Assert.IsTrue(Permitido<ComisionesController>(nameof(ComisionesController.Historial), Roles.Encargado));
         Assert.IsFalse(Permitido<ComisionesController>(nameof(ComisionesController.Preview), Roles.Encargado));
     }

@@ -5,14 +5,23 @@ import ts from 'typescript'
 
 const source = await readFile(new URL('../src/lib/permisos.ts', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022 } }).outputText
-const { rutaPermitida, homePorRol, canManageData, canSeeComisiones, canVerPreparacion, canGestionarEntrega, canVerEntregas, canVerStock } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+const { rutaPermitida, homePorRol, canManageData, canGestionarClientes, canSeeComisiones, canVerPreparacion, canGestionarEntrega, canVerEntregas, canVerStock } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+
+test('encargado puede crear y editar clientes sin extender el permiso a vendedores', () => {
+  for (const rol of ['admin', 'gestor', 'encargado', 'vendedor', 'deposito', 'repartidor']) {
+    const permitido = ['admin', 'gestor', 'encargado'].includes(rol)
+    assert.equal(canGestionarClientes(rol), permitido, rol)
+    assert.equal(rutaPermitida(rol, '/interno/clientes/nuevo'), permitido, rol)
+    assert.equal(rutaPermitida(rol, '/interno/clientes/123/editar'), permitido, rol)
+  }
+})
 
 test('gestor y vendedor solo navegan por sus secciones, incluidos detalles', () => {
   const todas = ['dashboard', 'clientes', 'cuenta-corriente', 'pedidos', 'ventas', 'facturacion', 'cobranzas', 'productos', 'vendedores', 'comisiones', 'stock', 'preparacion', 'entregas', 'proveedores', 'compras', 'gastos', 'reportes', 'configuracion']
   for (const [rol, permitidas] of Object.entries({
     gestor: ['clientes', 'cuenta-corriente', 'ventas', 'facturacion', 'cobranzas', 'gastos'],
     vendedor: ['pedidos', 'ventas', 'cuenta-corriente', 'comisiones'],
-    encargado: ['pedidos', 'ventas', 'cuenta-corriente', 'comisiones', 'preparacion', 'entregas'],
+    encargado: ['clientes', 'pedidos', 'ventas', 'cuenta-corriente', 'comisiones', 'preparacion', 'entregas'],
   })) {
     for (const seccion of todas) {
       assert.equal(rutaPermitida(rol, `/interno/${seccion}`), permitidas.includes(seccion), `${rol}: ${seccion}`)

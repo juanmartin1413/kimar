@@ -7,6 +7,10 @@ export function canManageData(rol?: Rol): boolean {
   return rol === 'admin' || rol === 'gestor'
 }
 
+export function canGestionarClientes(rol?: Rol): boolean {
+  return canManageData(rol) || rol === 'encargado'
+}
+
 export function canCrearVenta(rol?: Rol): boolean {
   return canManageData(rol) || rol === 'encargado'
 }
@@ -72,7 +76,7 @@ export function homePorRol(rol?: Rol): string {
 export const RUTAS_PERMITIDAS_POR_ROL: Partial<Record<Rol, string[]>> = {
   gestor: ['/interno/recepcion-pagos','/interno/trazabilidad', '/interno/clientes', '/interno/cuenta-corriente', '/interno/ventas', '/interno/facturacion', '/interno/cobranzas', '/interno/gastos'],
   vendedor: ['/interno/recepcion-pagos','/interno/pedidos', '/interno/ventas', '/interno/cuenta-corriente', '/interno/comisiones'],
-  encargado: ['/interno/recepcion-pagos','/interno/pedidos', '/interno/ventas', '/interno/cuenta-corriente', '/interno/comisiones', '/interno/preparacion', '/interno/entregas'],
+  encargado: ['/interno/clientes', '/interno/recepcion-pagos','/interno/pedidos', '/interno/ventas', '/interno/cuenta-corriente', '/interno/comisiones', '/interno/preparacion', '/interno/entregas'],
   deposito: ['/interno/preparacion', '/interno/stock'],
   repartidor: ['/interno/entregas'],
 }

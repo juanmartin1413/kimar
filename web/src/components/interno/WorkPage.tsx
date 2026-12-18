@@ -9,8 +9,8 @@ export function useWorkReturn(fallback: string) {
   const href = safeReturn(params.get('returnTo'), fallback)
   return { href, back: () => router.push(href) }
 }
-export function WorkPage({ title, fallback, children, editable = false, busy = false }: { title: string; fallback: string; children: ReactNode; editable?: boolean; busy?: boolean }) {
-  const { canManageData } = useAuth()
+export function WorkPage({ title, fallback, children, editable = false, busy = false, permiso = 'gestion' }: { title: string; fallback: string; children: ReactNode; editable?: boolean; busy?: boolean; permiso?: 'gestion' | 'clientes' }) {
+  const { canManageData, canGestionarClientes } = useAuth()
   const { back } = useWorkReturn(fallback)
   const dirty = useRef(false)
   useEffect(() => { document.querySelector('main')?.scrollTo(0, 0) }, [])
@@ -25,7 +25,7 @@ export function WorkPage({ title, fallback, children, editable = false, busy = f
     window.addEventListener('beforeunload', leave); window.addEventListener('work:saved', saved); document.addEventListener('click', click, true)
     return () => { window.removeEventListener('beforeunload', leave); window.removeEventListener('work:saved', saved); document.removeEventListener('click', click, true) }
   }, [busy])
-  if (!canManageData) return <p>No tenés permiso para acceder a esta operación.</p>
+  if (!(permiso === 'clientes' ? canGestionarClientes : canManageData)) return <p>No tenés permiso para acceder a esta operación.</p>
   return <section className="mx-auto w-full max-w-6xl space-y-6 pb-6" onClickCapture={e => { if (editable && (e.target as HTMLElement).closest('[data-work-change]')) dirty.current = true }} onChangeCapture={() => { if (editable) dirty.current = true }}>
     <header className="space-y-3"><button type="button" disabled={busy} className="text-sm font-semibold text-blue-800 disabled:opacity-50" onClick={() => { if (!dirty.current || window.confirm('Tenés cambios sin guardar. ¿Salir de esta página?')) back() }}>← Volver</button><h1 className="text-2xl font-bold text-slate-900">{title}</h1></header>
     {children}

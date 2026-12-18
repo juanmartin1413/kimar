@@ -82,7 +82,7 @@ export default function ClienteForm({ initial, vendedores, onSave, onCancel, onB
     }
     gate.current = true; setSaving(true); onBusy?.(true); setError('')
     try {
-    const cliente = { ...form, direccionesAlternativas: alternativas.split('\n').map(d => d.trim()).filter(Boolean) }
+    const cliente = { ...form, vendedorId: form.vendedorId || undefined, direccionesAlternativas: alternativas.split('\n').map(d => d.trim()).filter(Boolean) }
     if (initial) {
       await updateCliente(initial.id, cliente)
     } else {

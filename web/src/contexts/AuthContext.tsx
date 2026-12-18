@@ -24,6 +24,7 @@ interface AuthContextValue {
   isEncargado: boolean
   canSeeReportes: boolean
   canSeeComisiones: boolean
+  canGestionarClientes: boolean
   canCrearVenta: boolean
   canManageData: boolean
   isDeposito: boolean
@@ -97,6 +98,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={{
       usuario, isInitializing, login, logout,
       isAdmin, isGestor, isVendedor, isEncargado, isDeposito,
+      canGestionarClientes: permisos.canGestionarClientes(rol),
       canCrearVenta: permisos.canCrearVenta(rol),
       canSeeReportes, canSeeComisiones, canManageData, canVerStock, canOperarStock, canAjustarStock, canVerPreparacion,
       isRepartidor, canVerEntregas, canGestionarEntrega,
