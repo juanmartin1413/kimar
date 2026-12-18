@@ -94,7 +94,7 @@ export default function VentasPage() {
         </div>
       )}
 
-      <FiltrosFecha listado={listado} fechaLabel="fecha de entrega" />
+      <FiltrosFecha listado={listado} fechaLabel="fecha de entrega" incluirManana />
 
       <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">

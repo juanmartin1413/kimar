@@ -3,14 +3,16 @@
 import { useState } from 'react'
 import { addDaysIso, today } from '@/lib/format'
 
-type Periodo = 'todas' | 'hoy' | 'ayer'
+const etiquetas = { todas: 'Todas', hoy: 'Hoy', ayer: 'Ayer', manana: 'Mañana' } as const
+type Periodo = keyof typeof etiquetas
+const dias = { ayer: -1, hoy: 0, manana: 1 }
 const TAMANO = 30
 
 export function useListadoPaginado<T>(items: T[], fecha: (item: T) => string) {
   const [periodo, setPeriodo] = useState<Periodo>('todas')
   const [paginaSolicitada, setPagina] = useState(1)
   const hoy = today()
-  const dia = periodo === 'ayer' ? addDaysIso(hoy, -1) : hoy
+  const dia = periodo === 'todas' ? hoy : addDaysIso(hoy, dias[periodo])
   const filtrados = periodo === 'todas' ? items : items.filter(item => fecha(item) === dia)
   const total = filtrados.length
   const paginas = Math.max(1, Math.ceil(total / TAMANO))
@@ -26,13 +28,15 @@ export function useListadoPaginado<T>(items: T[], fecha: (item: T) => string) {
 
 type Controles = Omit<ReturnType<typeof useListadoPaginado>, 'items'>
 
-export function FiltrosFecha({ listado, fechaLabel }: { listado: Controles; fechaLabel: string }) {
+export function FiltrosFecha({ listado, fechaLabel, incluirManana = false }: { listado: Controles; fechaLabel: string; incluirManana?: boolean }) {
+  const periodos: Periodo[] = ['todas', 'hoy', 'ayer']
+  if (incluirManana) periodos.push('manana')
   return <div className="flex flex-wrap items-center gap-3">
-    <div role="group" aria-label={`Filtrar por ${fechaLabel}`} className="flex gap-2">
-      {(['todas', 'hoy', 'ayer'] as const).map(periodo => <button key={periodo} type="button"
+    <div role="group" aria-label={`Filtrar por ${fechaLabel}`} className="flex flex-wrap gap-2">
+      {periodos.map(periodo => <button key={periodo} type="button"
         aria-pressed={listado.periodo === periodo} onClick={() => listado.cambiarPeriodo(periodo)}
         className={`rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${listado.periodo === periodo ? 'border-blue-800 bg-blue-800 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-blue-50'}`}>
-        {periodo === 'todas' ? 'Todas' : periodo === 'hoy' ? 'Hoy' : 'Ayer'}
+        {etiquetas[periodo]}
       </button>)}
     </div>
     <span className="text-xs text-slate-500">Por {fechaLabel}</span>
