@@ -27,7 +27,7 @@ public class FacturasLibresTests
         var migrations = f.Db.Database.GetMigrations().ToArray();
         var migrator = f.Db.GetService<IMigrator>();
         await migrator.MigrateAsync(migrations.TakeWhile(m => !m.EndsWith("_AddFacturasLibres")).Last());
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync("20261216223000_OrdenCatalogoDiciembre");
         await f.Db.Entry(c).ReloadAsync();
         Assert.AreEqual("venta", c.Origen); Assert.AreEqual("PES", c.Moneda);
         Assert.IsNull(c.ConfirmadoEn); Assert.IsNull(c.VentaId);

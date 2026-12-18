@@ -53,7 +53,7 @@ export default function ClienteForm({ initial, vendedores, onSave, onCancel, onB
     diasPlazoPago: initial?.diasPlazoPago ?? 15,
     nombre: initial?.nombre ?? '',
     requiereFactura: initial?.requiereFactura ?? false,
-    razonSocial: initial?.razonSocial ?? '',
+    razonSocial: initial?.razonSocial === initial?.nombre ? '' : (initial?.razonSocial ?? ''),
     domicilioFiscal: initial?.domicilioFiscal ?? '',
     condicionIva: initial?.condicionIva ?? 0,
     calle: initial?.calle ?? '',
@@ -178,7 +178,7 @@ export default function ClienteForm({ initial, vendedores, onSave, onCancel, onB
         <label className={labelClass}>¿Requiere factura?
           <select className={fieldClass} value={String(form.requiereFactura)} onChange={e => setForm(p => ({ ...p, requiereFactura: e.target.value === 'true' }))}><option value="false">No</option><option value="true">Sí</option></select>
         </label>
-        <label className={labelClass}>Razón social<input className={fieldClass} name="razonSocial" value={form.razonSocial} maxLength={200} onChange={handleChange} /></label>
+        <label className={labelClass}>Razón social<input className={fieldClass} name="razonSocial" placeholder={form.nombre || 'Nombre del cliente'} value={form.razonSocial} maxLength={200} onChange={handleChange} /></label>
         <label className={labelClass}>Domicilio fiscal<input className={fieldClass} name="domicilioFiscal" value={form.domicilioFiscal} maxLength={300} onChange={handleChange} /></label>
         <label className={labelClass}>Condición frente al IVA<select className={fieldClass} value={form.condicionIva} onChange={e => setForm(p => ({ ...p, condicionIva: Number(e.target.value) }))}>
           <option value={0}>Sin configurar</option>{Object.entries(condicionIvaLabels).map(([id, label]) => <option value={id} key={id}>{label}</option>)}

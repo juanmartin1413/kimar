@@ -10,6 +10,7 @@
     <EmbeddedResource Include="Assets/kimar-logo.jpg" />
     <EmbeddedResource Include="Assets/datos-bancarios-tesoros-marinos.png" LogicalName="DatosBancariosTesorosMarinos" />
     <EmbeddedResource Include="Data/Seed/clientes-2026-11-26.json" />
+    <EmbeddedResource Include="Data/Seed/clientes-2026-12-17.sql" />
   </ItemGroup>
 
   <ItemGroup>

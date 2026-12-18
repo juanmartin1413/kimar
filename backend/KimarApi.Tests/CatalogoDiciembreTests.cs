@@ -28,7 +28,7 @@ public class CatalogoDiciembreTests
         var pescaBlanca = new Producto { Nombre = "Filet Pesca Blanca del día" };
         f.Db.AddRange(item, stock, iberconsa, salmon, merluza, pescaBlanca);
         await f.Db.SaveChangesAsync();
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync("20261216223000_OrdenCatalogoDiciembre");
         f.Db.ChangeTracker.Clear();
 
         var actualizado = await f.Db.Productos.SingleAsync(p => p.Nombre == "Tubo de Calamar - IQF - KIMAR");
@@ -56,7 +56,7 @@ public class CatalogoDiciembreTests
         Assert.AreEqual(0m, trucha.PrecioKg);
         trucha.PrecioKg = 27000;
         await f.Db.SaveChangesAsync();
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync("20261216223000_OrdenCatalogoDiciembre");
         await SeedData.InitializeAsync(f.Db);
         await f.Db.Entry(trucha).ReloadAsync();
         Assert.AreEqual(27000m, trucha.PrecioKg);

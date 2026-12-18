@@ -1,4 +1,8 @@
 using KimarApi.Data.Seed;
+using KimarApi.Models.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace KimarApi.Tests;
@@ -6,6 +10,55 @@ namespace KimarApi.Tests;
 [TestClass]
 public class ClientesSeedTests
 {
+    [TestMethod]
+    public async Task ActualizaLaCarteraSinDuplicarSucursalesNiAlterarVentas()
+    {
+        await using var f = await Fixture.Create();
+        var migrator = f.Db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261216223000_OrdenCatalogoDiciembre");
+        var marcos = new Vendedor { Nombre = "Marcos" };
+        var luciano = new Vendedor { Nombre = "Luciano" };
+        var manolo = new Vendedor { Nombre = "Manolo" };
+        var seed = ClientesSeed.GetAll(marcos.Id, luciano.Id, manolo.Id).ToList();
+        var maschwitz = seed.Single(c => c.Nombre == "Sushi Club - Maswitch");
+        maschwitz.Nombre = "SUSHICLUB - MASWICHTZ";
+        // Una sucursal del PDF ya tiene una venta y datos actualizados por administración.
+        f.Cliente.Nombre = "Hormiga Negra - Almagro";
+        f.Cliente.Cuit = "30-00000000-1";
+        f.Cliente.RazonSocial = "Sociedad registrada";
+        f.Cliente.DiasPlazoPago = 30;
+        var externo = new Cliente { Nombre = "Cliente fuera de la planilla", RequiereFactura = true };
+        var luigi = new Cliente { Nombre = "Pescadería Luigi", Email = "luigi@example.invalid" };
+        f.Db.AddRange(marcos, luciano, manolo, luigi, externo);
+        f.Db.AddRange(seed.Where(c => c.Nombre != f.Cliente.Nombre));
+        await f.Db.SaveChangesAsync();
+        var conflicto = await Assert.ThrowsExceptionAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync());
+        StringAssert.Contains(conflicto.MessageText, "CUIT");
+        Assert.IsFalse(await f.Db.Clientes.AnyAsync(c => c.Nombre == "El Pibe Dorrego" && c.RequiereFactura));
+        f.Cliente.Cuit = null;
+        await f.Db.SaveChangesAsync();
+        await migrator.MigrateAsync();
+        f.Db.ChangeTracker.Clear();
+
+        var fichas = await f.Db.Clientes.ToListAsync();
+        Assert.AreEqual(75, fichas.Count);
+        Assert.IsTrue(fichas.Single(c => c.Id == maschwitz.Id && c.Nombre == maschwitz.Nombre).RequiereFactura);
+        Assert.IsTrue(fichas.Where(c => c.Id != f.Cliente.Id).All(c => c.RazonSocial == c.Nombre));
+        Assert.AreEqual(25, fichas.Count(c => c.Id != externo.Id && c.RequiereFactura));
+        Assert.IsTrue(fichas.Single(c => c.Id == externo.Id).RequiereFactura);
+        var almagro = fichas.Single(c => c.Id == f.Cliente.Id);
+        Assert.IsTrue(almagro.RequiereFactura);
+        Assert.AreEqual("30717969193", almagro.Cuit);
+        Assert.AreEqual("Sociedad registrada", almagro.RazonSocial);
+        Assert.AreEqual(30, almagro.DiasPlazoPago);
+        Assert.AreEqual(almagro.Id, (await f.Db.Ventas.SingleAsync(v => v.Id == f.Venta.Id)).ClienteId);
+        Assert.AreEqual(2, fichas.Count(c => c.Cuit == "30716079976"));
+        Assert.AreEqual("luigi@example.invalid", fichas.Single(c => c.Id == luigi.Id).Email);
+        Assert.AreEqual(luciano.Id, fichas.Single(c => c.Id == luigi.Id).VendedorId);
+        Assert.AreEqual(manolo.Id, fichas.Single(c => c.Nombre == "PESCADORITA").VendedorId);
+        Assert.AreEqual(marcos.Id, fichas.Single(c => c.Nombre == "GOGO").VendedorId);
+    }
+
     [TestMethod]
     public void PlanillaReemplazaCarteraAnteriorYAsignaVendedores()
     {

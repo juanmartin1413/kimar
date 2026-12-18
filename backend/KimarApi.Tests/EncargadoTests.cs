@@ -35,6 +35,29 @@ public class EncargadoTests
             .All(a => a.Roles is null || a.Roles.Split(',').Contains(rol));
 
     [TestMethod]
+    public async Task EncargadoMantieneRazonSocialYConservaElEstadoDeLaFicha()
+    {
+        await using var f = await Fixture.Create();
+        var api = Como(new ClientesController(f.Db), f.User);
+        var alta = new CreateClienteRequest("Local", null, null, null, null, null, null, null, null, null);
+        var creada = (CreatedAtActionResult)await api.Create(alta);
+        var ficha = (ClienteDto)creada.Value!;
+        Assert.AreEqual("Local", ficha.RazonSocial);
+
+        var cambios = new UpdateClienteRequest(null, null, null, null, null, null, null, null, null, null, null);
+        await api.Update(ficha.Id, cambios with { Nombre = "Sucursal" });
+        var cliente = await f.Db.Clientes.SingleAsync(c => c.Id == ficha.Id);
+        Assert.AreEqual("Sucursal", cliente.RazonSocial);
+        await api.Update(ficha.Id, cambios with { RazonSocial = "Empresa SA" });
+        await api.Update(ficha.Id, cambios with { Nombre = "Local Centro" });
+        Assert.AreEqual("Empresa SA", cliente.RazonSocial);
+        await api.Update(ficha.Id, cambios with { RazonSocial = " " });
+        Assert.AreEqual("Local Centro", cliente.RazonSocial);
+        Assert.IsInstanceOfType(await api.Update(ficha.Id, cambios with { Activo = false }), typeof(ForbidResult));
+        Assert.IsTrue(cliente.Activo);
+    }
+
+    [TestMethod]
     public void AutorizacionPermiteComercialYLogisticaSinAdministracion()
     {
         Assert.IsTrue(Roles.EsValido(Roles.Encargado));
@@ -193,7 +216,7 @@ public class EncargadoTests
         f.Venta.Vendedor.UsuarioId = f.User;
         f.Cliente.Vendedor = f.Venta.Vendedor;
         await f.Db.SaveChangesAsync();
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync("20261216223000_OrdenCatalogoDiciembre");
         await f.Db.Entry(usuario).ReloadAsync();
         Assert.AreEqual(Roles.Encargado, usuario.Rol);
         Assert.AreEqual(f.User, (await f.Db.Vendedores.AsNoTracking().SingleAsync()).UsuarioId);

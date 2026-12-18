@@ -67,7 +67,7 @@ public class EnviosComprobantesTests
         Assert.IsNotNull(c.Cae);
         var cae = c.Cae;
         var pdf = await File.ReadAllBytesAsync(Path.Combine(f.Config.StorageRoot, c.RutaPdf!));
-        await f.Db.Database.MigrateAsync();
+        await migrator.MigrateAsync("20261216223000_OrdenCatalogoDiciembre");
         await f.Db.Entry(c).ReloadAsync();
         await f.Db.Entry(f.Cliente).ReloadAsync();
         Assert.AreEqual(cae, c.Cae);

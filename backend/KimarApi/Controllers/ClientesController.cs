@@ -76,7 +76,7 @@ public class ClientesController(KimarDbContext db) : ControllerBase
             DiasPlazoPago = req.DiasPlazoPago,
             Nombre = req.Nombre,
             DireccionesAlternativas = DireccionesEntrega.Normalizar(req.DireccionesAlternativas),
-            RequiereFactura = req.RequiereFactura, RazonSocial = req.RazonSocial, DomicilioFiscal = req.DomicilioFiscal, CondicionIva = req.CondicionIva,
+            RequiereFactura = req.RequiereFactura, RazonSocial = string.IsNullOrWhiteSpace(req.RazonSocial) ? req.Nombre : req.RazonSocial.Trim(), DomicilioFiscal = req.DomicilioFiscal, CondicionIva = req.CondicionIva,
             Calle = req.Calle,
             Altura = req.Altura,
             CodigoPostal = req.CodigoPostal,
@@ -107,11 +107,15 @@ public class ClientesController(KimarDbContext db) : ControllerBase
         if (req.DiasPlazoPago is < 0 or > 3650) return BadRequest(new { error = "El plazo debe ser entre 0 y 3650 días." });
         if (req.DiasPlazoPago.HasValue) c.DiasPlazoPago = req.DiasPlazoPago.Value;
         if (req.RequiereFactura.HasValue) c.RequiereFactura = req.RequiereFactura.Value;
-        if (req.RazonSocial is not null) c.RazonSocial = req.RazonSocial;
+        var usarNombre = string.IsNullOrWhiteSpace(c.RazonSocial) || c.RazonSocial == c.Nombre;
+        if (req.Nombre is not null) c.Nombre = req.Nombre;
+        if (req.RazonSocial is not null)
+            c.RazonSocial = string.IsNullOrWhiteSpace(req.RazonSocial) ? c.Nombre : req.RazonSocial.Trim();
+        else if (usarNombre)
+            c.RazonSocial = c.Nombre;
         if (req.DomicilioFiscal is not null) c.DomicilioFiscal = req.DomicilioFiscal;
         if (req.CondicionIva.HasValue) c.CondicionIva = req.CondicionIva;
         if (req.DireccionesAlternativas is not null) c.DireccionesAlternativas = DireccionesEntrega.Normalizar(req.DireccionesAlternativas);
-        if (req.Nombre is not null) c.Nombre = req.Nombre;
         if (req.Calle is not null) c.Calle = req.Calle;
         if (req.Altura is not null) c.Altura = req.Altura;
         if (req.CodigoPostal is not null) c.CodigoPostal = req.CodigoPostal;
