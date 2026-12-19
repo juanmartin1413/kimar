@@ -12,10 +12,10 @@ import { formatFecha, formatPeso } from '@/lib/format'
 import { safeReturn } from '@/lib/workNavigation'
 import { api } from '@/lib/api'
 type Evento = { id: string; tipo: string; fecha: string; registro: string; estado: string; referencia?: string; importe?: number }
-type Detalle = { evento: Evento; detalle: ComprobanteFiscal & { responsable?: string; deudaCancelada?: number; liberado?: number; receptorNombre?: string; confirmadorNombre?: string; anuladorNombre?: string; motivoAnulacion?: string; usuario?: string; observaciones?: string; fechaEntrega?: string; estadoEntrega?: string; medioEnvio?: string; repartidor?: string; nroRemito?: string; nroFactura?: string; formaPago?: string;
+type Detalle = { evento: Evento; detalle: ComprobanteFiscal & { datos?:import('@/lib/deudas').Datos; responsable?: string; deudaCancelada?: number; liberado?: number; receptorNombre?: string; confirmadorNombre?: string; anuladorNombre?: string; motivoAnulacion?: string; usuario?: string; observaciones?: string; fechaEntrega?: string; estadoEntrega?: string; medioEnvio?: string; repartidor?: string; nroRemito?: string; nroFactura?: string; formaPago?: string;
   items?: { descripcion: string; cantidad: number; unidad?: string; precio: number; subtotal: number }[]; imputaciones?: { revertidaEn?: string; ventaId?: string; nroRemito?: string; monto: number }[] };
   relacionados: Evento[]; adjuntos: { id: string; nombre: string; contentType: string }[] }
-const labels: Record<string, string> = { anulacion_venta: 'Venta anulada', recepcion: 'Recepción de pago', confirmacion: 'Ingreso confirmado', anulacion_recepcion: 'Recepción anulada', aplicacion_saldo: 'Aplicación de saldo a favor', pedido: 'Pedido', venta: 'Venta', preparacion: 'Listo para entrega', entrega: 'Entrega realizada', comprobante: 'Comprobante fiscal', pago: 'Pago recibido' }
+const labels: Record<string, string> = { deuda: 'Registro de deuda', anulacion_venta: 'Venta anulada', recepcion: 'Recepción de pago', confirmacion: 'Ingreso confirmado', anulacion_recepcion: 'Recepción anulada', aplicacion_saldo: 'Aplicación de saldo a favor', pedido: 'Pedido', venta: 'Venta', preparacion: 'Listo para entrega', entrega: 'Entrega realizada', comprobante: 'Comprobante fiscal', pago: 'Pago recibido' }
 
 function DetalleEvento({ clienteId, evento, desde, hasta, onSelect }: { clienteId: string; evento: Pick<Evento, 'id' | 'tipo'>; desde: string; hasta: string; onSelect: (e: Evento) => void }) {
   const query = useApiQuery<Detalle>(`/api/trazabilidad/${clienteId}/${evento.tipo}/${evento.id}`)
@@ -43,6 +43,7 @@ function DetalleEvento({ clienteId, evento, desde, hasta, onSelect }: { clienteI
       {d.observaciones && <p className="whitespace-pre-wrap">{d.observaciones}</p>}
       {d.items?.map((i, n) => <div key={n} className="flex justify-between gap-3 border-b py-2"><span>{i.cantidad} {i.unidad} × {i.descripcion}</span><span>{formatPeso(i.subtotal)}</span></div>)}
       {d.formaPago && <p>Medio de pago: {d.formaPago}</p>}
+      {d.datos && <div><p>Operación {formatFecha(d.datos.fechaOperacion)} · {formatPeso(d.datos.total)} · {d.datos.motivo}</p>{d.datos.historicos.map((p,k)=><p key={k}>Pago histórico · {formatFecha(p.fecha)} · {p.formaPago} · {formatPeso(p.monto)}</p>)}</div>}
       {d.imputaciones && <div><h3 className="font-semibold">Distribución del pago</h3>{d.imputaciones.map((i, n) => <p key={n} className="py-1">{i.ventaId ? <Link className="text-blue-700 underline" href={`/interno/ventas/${i.ventaId}`}>Venta · Remito {i.nroRemito || 'sin número'}</Link> : 'Compromiso'}: {formatPeso(i.monto)} {i.revertidaEn && "· Imputación revertida"}</p>)}</div>}
     </>}
     {!!query.data?.adjuntos.length && <div><h3 className="font-semibold">Documentos adjuntos</h3>{query.data.adjuntos.map(a => <button key={a.id} onClick={() => download(a.id)} className="block py-2 text-blue-700 underline">{a.nombre}</button>)}</div>}

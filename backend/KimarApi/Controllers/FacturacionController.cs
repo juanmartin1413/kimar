@@ -113,7 +113,9 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
                     .ThenByDescending(e => e.Procesado ?? e.Programado).ThenByDescending(e => e.Id)
                     .Select(e => new { e.Estado, e.Email, e.IntentoAutomatico }).First()
             }).ToDictionaryAsync(e => e.Id);
-        return Ok(new { total, items = rows.Select(FacturacionService.Map), relacionados = relacionados.Select(FacturacionService.Map), envios });
+        var conDeuda = await db.Cobranzas.Where(c => c.FacturaLibreId.HasValue && ids.Contains(c.FacturaLibreId.Value))
+            .Select(c => c.FacturaLibreId).ToListAsync();
+        return Ok(new { total, conDeuda, items = rows.Select(FacturacionService.Map), relacionados = relacionados.Select(FacturacionService.Map), envios });
     }
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id)

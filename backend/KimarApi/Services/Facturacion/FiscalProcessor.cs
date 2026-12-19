@@ -98,6 +98,7 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
                         Liberado = cobrado, DeudaCancelada = Math.Max(0, venta.Total - cobrado) });
                 }
             }
+            await Cuentas.ActualizarFactura(db, c, ct);
             attempt.Resultado = "autorizado"; attempt.Detalle = authorization.Observaciones;
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         }

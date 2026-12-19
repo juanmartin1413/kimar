@@ -8,7 +8,9 @@ public class RecepcionPago
     public long Numero { get; set; }
     public Guid OperacionId { get; set; }
     [MaxLength(64)] public string Huella { get; set; } = "";
-    public Guid ClienteId { get; set; }
+    public Guid? GrupoId { get; set; }
+    public GrupoCobranza? Grupo { get; set; }
+    public Guid? ClienteId { get; set; }
     [MaxLength(300)] public string ClienteNombre { get; set; } = "";
     public Guid ReceptorId { get; set; }
     [MaxLength(300)] public string ReceptorNombre { get; set; } = "";

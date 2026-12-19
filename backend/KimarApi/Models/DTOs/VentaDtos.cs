@@ -21,7 +21,9 @@ public record CobranzaDto(
     string Estado,
     string? Observaciones,
     DateTime FechaCreacion,
-    DateOnly? FechaCobro, Guid? PagoId = null);
+    DateOnly? FechaCobro, Guid? PagoId = null,
+    string Origen = "venta", DateOnly? FechaOperacion = null, string? NroRemito = null,
+    string? NroFactura = null, decimal? TotalOriginal = null);
 
 // Body opcional de POST cobranzas/{id}/cobrar: permite registrar una fecha de cobro distinta de hoy.
 public record CobrarCobranzaRequest(DateOnly? FechaCobro = null);

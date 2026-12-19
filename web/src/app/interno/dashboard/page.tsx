@@ -432,16 +432,16 @@ function VendedoresTab() {
   const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
 
   const vendedorStats = data.vendedores.filter(v => v.activo).map(vendedor => {
-    const deuda = data.ventas
-      .filter(x => x.vendedorId === vendedor.id && x.estado !== 'pagado')
-      .reduce((s, x) => s + x.total, 0)
+    const deuda = data.cobranzas
+      .filter(c => c.estado==='pendiente' && (data.ventas.find(v=>v.id===c.ventaId)?.vendedorId ?? data.clientes.find(x=>x.id===c.clienteId)?.vendedorId) === vendedor.id)
+      .reduce((s,c) => s+c.monto,0)
     const ventasMes = data.ventas
       .filter(v => v.vendedorId === vendedor.id && v.fechaCreacion >= startOfMonth)
       .reduce((s, v) => s + v.total - (v.creditoAplicado ?? 0), 0)
     const cobranzasMes = data.cobranzas
       .filter(c => {
         const venta = data.ventas.find(v => v.id === c.ventaId)
-        return venta?.vendedorId === vendedor.id && c.estado === 'cobrado' && c.fecha >= startOfMonth
+        return (venta?.vendedorId ?? data.clientes.find(x=>x.id===c.clienteId)?.vendedorId) === vendedor.id && c.estado === 'cobrado' && c.fecha >= startOfMonth
       })
       .reduce((s, c) => s + c.monto, 0)
     return { vendedor, deuda, ventasMes, cobranzasMes }

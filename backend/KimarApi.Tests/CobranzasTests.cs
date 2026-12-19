@@ -9,6 +9,8 @@ using KimarApi.Services.Facturacion;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace KimarApi.Tests;
@@ -16,6 +18,149 @@ namespace KimarApi.Tests;
 [TestClass]
 public class CobranzasTests
 {
+    [TestMethod]
+    public async Task GrupoQuatroConservaUnIngresoYSeparaHistoricos()
+    {
+        await using var f = await Fixture.Create();
+        var db = f.Db;
+        var cobros = Controller(db, f.User);
+        var altas = new DeudasController(db) { ControllerContext = cobros.ControllerContext };
+        var directorio = new Cliente { Nombre = "Directorio", Activo = true, VendedorId = f.Cliente.VendedorId };
+        db.Clientes.Add(directorio);
+        await db.SaveChangesAsync();
+        var hoy = FiscalRules.Hoy;
+        var grupo = Json(await altas.GuardarGrupo(new("Quatro", [f.Cliente.Id, directorio.Id]))).GetProperty("id").GetGuid();
+        CargaDeuda Nueva(Guid cliente, decimal importe, int dias) =>
+            new(Guid.NewGuid(), cliente, hoy.AddDays(-4), hoy.AddDays(dias), importe, [], []);
+        var a = Nueva(f.Cliente.Id,207200,0);
+        Json(await altas.Guardar(a));
+        Json(await altas.Guardar(a));
+        Json(await altas.Guardar(Nueva(directorio.Id,236800,1)));
+        Json(await altas.Guardar(Nueva(f.Cliente.Id,256500,2) with {
+            Items = [new("Cola","kg",10,14800),new("Calamar","kg",7,15500)] }));
+        var vista = Json(await cobros.Preview(new(Guid.Empty,500000,null,grupo)));
+        var apps = vista.GetProperty("deudas").EnumerateArray().Select(d =>
+            new AplicacionPagoRequest(d.GetProperty("cobranzaId").GetGuid(),d.GetProperty("aplicar").GetDecimal())).ToList();
+        CollectionAssert.AreEqual(new decimal[] {207200,236800,56000}, apps.Select(i=>i.Monto).ToArray());
+        var pago = new ConfirmarPagoRequest(Guid.NewGuid(), Guid.Empty,hoy,500000,"transferencia",null,vista.GetProperty("version").GetString()!,apps,grupo);
+        Json(await cobros.Confirmar(pago));
+        Json(await cobros.Confirmar(pago));
+        Assert.AreEqual(200500m,(await Cuentas.Deudas(db,null,grupo)).Sum(CobranzaRules.Saldo));
+        Json(await altas.Guardar(Nueva(directorio.Id,100000,3) with { Historicos = [new(hoy,60000,"cheque")] }));
+        Assert.AreEqual(240500m,(await Cuentas.Deudas(db,null,grupo)).Sum(CobranzaRules.Saldo));
+        Assert.AreEqual(500000m,await db.PagosCliente.SumAsync(p=>p.Monto));
+        Assert.AreEqual(1,Json(await cobros.Pagos()).GetArrayLength());
+        Assert.AreEqual(4,Json(await cobros.Externas()).GetArrayLength());
+        Assert.AreEqual(1,Json(await altas.Grupos()).GetArrayLength());
+        var traza = new TrazabilidadController(db);
+        Json(await traza.Listar(directorio.Id));
+        var saldos = new SaldosClienteController(db,new VentaService(db,new StockService(db))) {ControllerContext=cobros.ControllerContext};
+        Json(await saldos.Resumen());
+        Json(await saldos.Listar());
+        Json(await altas.GuardarGrupo(new("Quatro", [f.Cliente.Id], grupo)));
+        Json(await altas.GuardarGrupo(new("Quatro", [f.Cliente.Id,directorio.Id], grupo)));
+        Assert.AreEqual(1,await db.MiembrosCobranza.CountAsync(m=>m.Hasta!=null));
+        var recepciones = new RecepcionesPagoController(db) {ControllerContext=cobros.ControllerContext};
+        var recibo = Json(await recepciones.Crear(new(Guid.NewGuid(),Guid.Empty,hoy,300000,"efectivo",null,null,GrupoId:grupo)));
+        var confirmado = Json(await recepciones.Confirmar(recibo.GetProperty("id").GetGuid(),new()));
+        var pagoId = confirmado.GetProperty("pagoId").GetGuid();
+        var distribucion = Json(await saldos.Preview(pagoId));
+        var destinos = distribucion.GetProperty("deudas").EnumerateArray().Select(d =>
+            new AplicacionPagoRequest(d.GetProperty("cobranzaId").GetGuid(),d.GetProperty("aplicar").GetDecimal())).ToList();
+        Json(await saldos.Aplicar(pagoId,new(Guid.NewGuid(),distribucion.GetProperty("version").GetString()!,destinos)));
+        Assert.AreEqual(59500m, Json(await altas.Grupos())[0].GetProperty("saldoAFavor").GetDecimal());
+        Assert.AreEqual(800000m,await db.PagosCliente.SumAsync(p=>p.Monto));
+    }
+
+    [TestMethod]
+    public async Task FacturaLibreNoDuplicaYLiberaCobrosSinReingresarlos()
+    {
+        await using var f = await Fixture.Create();
+        var db = f.Db;
+        var cobros = Controller(db,f.User);
+        var altas = new DeudasController(db) { ControllerContext = cobros.ControllerContext };
+        var fc = Fixture.Document(Guid.Empty,null);
+        fc.VentaId = null; fc.Origen = "libre"; fc.Ambiente = "production"; fc.Estado = "autorizado";
+        fc.Numero = 42; fc.Cae = "PRUEBA";
+        db.ComprobantesFiscales.Add(fc);
+        await db.SaveChangesAsync();
+        var hoy = FiscalRules.Hoy;
+        var req = new CargaDeuda(Guid.NewGuid(),f.Cliente.Id,hoy,hoy,121,[],[new(hoy,21,"efectivo")],FacturaId:fc.Id);
+        var id = Json(await altas.Guardar(req)).GetProperty("id").GetGuid();
+        Assert.IsInstanceOfType(await altas.Guardar(req with { OperacionId=Guid.NewGuid() }),typeof(ConflictObjectResult));
+        Json(await cobros.Confirmar(await Solicitud(cobros,f.Cliente.Id,50)));
+        var deuda = await db.Cobranzas.SingleAsync(c=>c.Id==id);
+        Assert.AreEqual(50m,CobranzaRules.Saldo(deuda));
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var nc = new ComprobanteFiscal { Tipo=3, Origen="libre", Ambiente="production", ComprobanteOrigenId=fc.Id, EfectoComercial="anular_factura" };
+        await Cuentas.ActualizarFactura(db,nc,default);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        Assert.AreEqual(0m,CobranzaRules.Saldo(deuda));
+        Assert.AreEqual(50m,await db.PagosCliente.SumAsync(p=>p.Monto));
+        Assert.IsTrue(await db.ImputacionesPago.AllAsync(i=>i.RevertidaEn!=null));
+        Assert.AreEqual("PRUEBA",fc.Cae);
+    }
+
+    [TestMethod]
+    public async Task MigracionDeudasConservaDocumentosYAplicacionesAnteriores()
+    {
+        await using var f = await Fixture.Create();
+        var db = f.Db;
+        var factura = Fixture.Document(f.Venta.Id,f.Cliente.Id);
+        factura.Estado = "autorizado"; factura.Numero = 14; factura.Cae = "CAE-PRUEBA"; factura.RutaPdf = "prueba.pdf";
+        db.ComprobantesFiscales.Add(factura);
+        f.AddPago(40m);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var migrador = db.GetService<IMigrator>();
+        // Sólo la base efímera de Fixture, con datos compatibles con el esquema previo.
+        await migrador.MigrateAsync("20261218193722_AnulacionIntegralVenta");
+        await migrador.MigrateAsync();
+        var doc = await db.ComprobantesFiscales.SingleAsync(x=>x.Id==factura.Id);
+        Assert.AreEqual("CAE-PRUEBA",doc.Cae);
+        Assert.AreEqual(14L,doc.Numero);
+        Assert.AreEqual("prueba.pdf",doc.RutaPdf);
+        Assert.AreEqual(f.Venta.Id,doc.VentaId);
+        var deuda = (await Cuentas.Deudas(db,f.Cliente.Id,null)).Single();
+        Assert.AreEqual(81m,CobranzaRules.Saldo(deuda));
+        Assert.AreEqual("venta",CobranzaRules.Origen(deuda));
+        Assert.AreEqual(f.Cliente.Id,(await db.PagosCliente.SingleAsync()).ClienteId);
+    }
+
+    [TestMethod]
+    public async Task VinculoManualConservaDetalleYReemplazoMantieneDeudaUnica()
+    {
+        await using var f = await Fixture.Create();
+        var db = f.Db;
+        var cobros = Controller(db,f.User);
+        var altas = new DeudasController(db) { ControllerContext = cobros.ControllerContext };
+        var hoy = FiscalRules.Hoy;
+        var carga = new CargaDeuda(Guid.NewGuid(),f.Cliente.Id,hoy,hoy,121,[],[new(hoy,20,"efectivo")],Remito:"N-42");
+        var id = Json(await altas.Guardar(carga)).GetProperty("id").GetGuid();
+        var correccion = carga with { Id=id, OperacionId=Guid.NewGuid(), RevisionId=carga.OperacionId, Remito="N-43", Motivo="Error de escritura" };
+        Json(await altas.Guardar(correccion));
+        Assert.AreEqual(2,await db.RevisionesDeuda.CountAsync());
+        var fc = Fixture.Document(Guid.Empty,f.Cliente.Id);
+        fc.VentaId=null; fc.Origen="libre"; fc.Ambiente="production"; fc.Estado="autorizado"; fc.Numero=123;
+        db.ComprobantesFiscales.Add(fc);
+        await db.SaveChangesAsync();
+        Json(await altas.Guardar(correccion with { OperacionId=Guid.NewGuid(), RevisionId=correccion.OperacionId, FacturaId=fc.Id }));
+        var reemplazo = Fixture.Document(Guid.Empty,f.Cliente.Id);
+        reemplazo.VentaId=null; reemplazo.Origen="libre"; reemplazo.Ambiente="production"; reemplazo.Estado="autorizado";
+        reemplazo.Numero=124; reemplazo.ReemplazaId=fc.Id;
+        await using var tx = await db.Database.BeginTransactionAsync();
+        db.ComprobantesFiscales.Add(reemplazo);
+        await Cuentas.ActualizarFactura(db,reemplazo,default);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        db.ChangeTracker.Clear();
+        var deuda = await db.Cobranzas.SingleAsync();
+        Assert.AreEqual(reemplazo.Id,deuda.FacturaLibreId);
+        Assert.AreEqual("N-43",deuda.RemitoExterno);
+        Assert.AreEqual(101m,CobranzaRules.Saldo(deuda));
+    }
+
     private static List<Cobranza> Deudas() => Enumerable.Range(1, 3).Select(n => new Cobranza {
         Fecha = new DateOnly(2026, 11, n), Monto = n * 100
     }).ToList();

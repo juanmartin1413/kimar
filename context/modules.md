@@ -186,3 +186,15 @@ Actualización del circuito de recepción: los estados visibles son Recibido, Co
 Administración (admin/gestor) puede descargar y compartir las constancias de todas las recepciones, conservando los datos del receptor original. Vendedor y encargado solo acceden a las propias. Acciones agrupadas y uniformes en tabla de escritorio, tarjetas para pantallas pequeñas y panel superior del detalle.
 
 Constancia de recepción orientada al cliente: importe destacado, cliente, receptor, medio y una única fecha/hora aproximada de recepción. No expone observaciones, fecha de carga ni confirmación administrativa. Las anuladas muestran advertencia de invalidez; registros sin hora conservan esa ausencia. Aclaración a ancho completo con ajuste por métricas Helvetica, consistente con los comprobantes fiscales.
+
+## Deudas externas y grupos de cobranza
+
+Desde Cobranzas, administración y gestión pueden usar **Nueva deuda** para registrar operaciones externas. El importe original incluye lo ya pagado. Cada pago histórico descuenta saldo y conserva su fecha y medio en la operación. No genera ingresos, cheques en cartera ni comisiones. Si el dinero ya figura en **Pagos a distribuir**, aplicarlo desde allí sin repetirlo como histórico. Para dinero nuevo usar **Ingresar cobro**.
+
+En **Deudas externas** se consultan también las operaciones saldadas. Corregir una carga manual requiere un motivo y queda registrado en Trazabilidad. Una deuda con cobros posteriores o vinculada a facturación no admite esa edición.
+
+En Facturación, **Generar deuda** permite crearla desde una factura libre autorizada en producción o vincular una carga manual del mismo cliente e importe. Una corrección fiscal conserva la deuda comercial y los pagos. La anulación comercial mediante NC autorizada cancela la deuda y libera los cobros efectivos para su titular original.
+
+En Cuenta Corriente, **Grupos de cobranza** reúne locales que mantienen cuentas individuales. Cada cliente puede integrar un grupo a la vez. La selección de grupo en Recepción de pagos e Ingresar cobro permite distribuir un único ingreso entre los locales actuales. Revisar la propuesta por vencimiento antes de confirmar. Los excedentes del grupo quedan a su favor. Cambiar integrantes conserva las aplicaciones anteriores.
+
+Para conciliar la carga inicial, comparar por cliente los totales y pagos de cada operación con su planilla. Verificar el saldo neto una vez descontados los anticipos disponibles. No volver a cargar operaciones que ya figuren en ventas o en deudas externas.

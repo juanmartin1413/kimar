@@ -2,7 +2,9 @@ import { FormaPago } from './types'
 
 export interface DeudaPago {
   cobranzaId: string
-  ventaId: string
+  clienteNombre?: string
+  origen?: string
+  ventaId?: string
   nroRemito?: string
   nroFactura?: string
   vencimiento: string
@@ -12,6 +14,7 @@ export interface DeudaPago {
 export interface PreviewPago { version: string; deudas: DeudaPago[] }
 export interface ConfirmarPagoPayload {
   operacionId: string
+  grupoId?: string
   clienteId: string
   fecha: string
   monto: number
@@ -22,13 +25,14 @@ export interface ConfirmarPagoPayload {
 }
 export interface PagoCliente {
   id: string
+  grupoId?: string
   clienteId: string
   clienteNombre: string
   fecha: string
   monto: number
   formaPago: FormaPago
   observaciones?: string
-  imputaciones: { cobranzaId: string; ventaId: string; nroRemito?: string; nroFactura?: string; monto: number }[]
+  imputaciones: { cobranzaId: string; clienteNombre?: string; clienteId?: string; ventaId?: string; nroRemito?: string; nroFactura?: string; monto: number }[]
 }
 export const dinero = (value: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2 }).format(value)
 export function distribucionValida(deudas: DeudaPago[], monto: number) {

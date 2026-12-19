@@ -1,5 +1,8 @@
 'use client'
 
+import { Grupo, gruposUrl } from '@/lib/deudas'
+import { useApiQuery } from './QueryState'
+import { Origen } from './DeudaDetalle'
 import { WorkActions } from './WorkPage'
 import { useRef, useState } from 'react'
 import { useData } from '@/contexts/DataContext'
@@ -11,10 +14,13 @@ import { EstadoCuentaCliente } from './EstadoCuentaCliente'
 import { DocumentosVenta } from './DocumentosVenta'
 import { ComprobantesPagoSelector } from './ComprobantesPagoSelector'
 
-export type PagoDistribuir = {id:string;clienteId:string;clienteNombre:string;fecha:string;disponible:number;formaPago:FormaPago;observaciones?:string}
+export type PagoDistribuir = {id:string;grupoId?:string;clienteId:string;clienteNombre:string;fecha:string;disponible:number;formaPago:FormaPago;observaciones?:string}
 export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobranza; pago?: PagoDistribuir; onDone: () => void; onBusy: (busy: boolean) => void }) {
   const { data, registrarPago, subirAdjunto, refrescarCobros } = useData()
-  const [clienteId, setCliente] = useState(pago?.clienteId ?? initial?.clienteId ?? '')
+  const grupos = useApiQuery<Grupo[]>(gruposUrl)
+  const [clienteId, setCliente] = useState(pago?.grupoId ?? pago?.clienteId ?? initial?.clienteId ?? '')
+  const grupoId = pago?.grupoId ?? grupos.data?.find(g=>g.id===clienteId)?.id
+  const titular = grupoId ? {grupoId,clienteId:'00000000-0000-0000-0000-000000000000'} : {clienteId}
   const [monto, setMonto] = useState(pago ? String(pago.disponible) : initial ? String(initial.monto) : '')
   const [fecha, setFecha] = useState(pago?.fecha ?? today())
   const [formaPago, setForma] = useState<FormaPago>(pago?.formaPago ?? 'efectivo')
@@ -29,13 +35,14 @@ export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobr
   const [uncertain, setUncertain] = useState(false)
   const field = 'w-full border rounded-lg px-3 py-2 text-sm'
   const aplicado = preview?.deudas.reduce((n,d)=>n+d.aplicar,0) ?? 0
-  const valid = preview && distribucionValida(preview.deudas, pago ? aplicado : Number(monto)) && (!pago || aplicado <= pago.disponible)
+  const valid = preview && (grupoId && !pago && preview.deudas.every(x=>x.aplicar===0) ||
+    distribucionValida(preview.deudas, pago || grupoId ? aplicado : Number(monto)) && Math.round(aplicado*100) <= Math.round(Number(monto)*100))
   function lock(value: boolean) { gate.current = value; setBusy(value); onBusy(value) }
   async function proponer() {
     if (gate.current) return
     lock(true); setError(''); setPreview(null)
     try {
-      setPreview(await api.post<PreviewPago>(pago ? `/api/saldos-cliente/${pago.id}/previsualizar` : '/api/cobranzas/previsualizar', { clienteId, monto: Number(monto), prioridadId: initial?.clienteId === clienteId ? initial.id : null }))
+      setPreview(await api.post<PreviewPago>(pago ? `/api/saldos-cliente/${pago.id}/previsualizar` : '/api/cobranzas/previsualizar', { ...titular, monto: Number(monto), prioridadId: initial?.clienteId === clienteId ? initial.id : null }))
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo calcular la distribución.') }
     finally { lock(false) }
   }
@@ -48,7 +55,7 @@ export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobr
     let id = savedId
     try {
       if (!id) {
-        pending.current ??= { operacionId: crypto.randomUUID(), clienteId, fecha, monto: Number(monto), formaPago, observaciones,
+        pending.current ??= { operacionId: crypto.randomUUID(), ...titular, fecha, monto: Number(monto), formaPago, observaciones,
           version: preview!.version, imputaciones: preview!.deudas.filter(d => d.aplicar > 0).map(d => ({ cobranzaId: d.cobranzaId, monto: d.aplicar })) }
         const result = pago ? await api.post<{id:string}>(`/api/saldos-cliente/${pago.id}/aplicar`, {operacionId:pending.current.operacionId,version:pending.current.version,imputaciones:pending.current.imputaciones}) : await registrarPago(pending.current)
         id = pago?.id ?? result.id; setSavedId(id); setUncertain(false)
@@ -74,10 +81,10 @@ export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobr
   }
   return <div className="space-y-5 rounded-xl border bg-white p-5">
     <fieldset disabled={busy || !!savedId || uncertain || !!pago} className="space-y-4">
-      <label className="block text-sm">Cliente *<select className={field} value={clienteId} onChange={e => { setCliente(e.target.value); setPreview(null) }}>
-        {pago && !data.clientes.some(c=>c.id===pago.clienteId) && <option value={pago.clienteId}>{pago.clienteNombre}</option>}<option value="">Seleccionar…</option>{data.clientes.filter(c => c.activo).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+      <label className="block text-sm">Cliente o grupo *<select className={field} value={clienteId} onChange={e => { setCliente(e.target.value); setPreview(null) }}>
+        {grupos.data?.map(g=><option key={g.id} value={g.id}>Grupo · {g.nombre}</option>)}{pago && !grupoId && !data.clientes.some(c=>c.id===pago.clienteId) && <option value={pago.clienteId}>{pago.clienteNombre}</option>}<option value="">Seleccionar…</option>{data.clientes.filter(c => c.activo).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
       </select></label>
-      <EstadoCuentaCliente clienteId={clienteId} />
+      {!grupoId && <EstadoCuentaCliente clienteId={clienteId} />}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="text-sm">Monto recibido *<input type="number" min="0.01" step="0.01" className={field} value={monto} onChange={e => { setMonto(e.target.value); setPreview(null) }} /></label>
         <label className="text-sm">Fecha del pago *<input type="date" className={field} value={fecha} onChange={e => setFecha(e.target.value)} /></label>
@@ -94,11 +101,12 @@ export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobr
         <p className="font-semibold">Revisá y ajustá la distribución antes de confirmar</p>
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th>Documentos / vencimiento</th><th>Saldo</th><th>Aplicar</th><th>Restante</th></tr></thead>
           <tbody>{preview.deudas.map(d => <tr key={d.cobranzaId} className="border-t">
-            <td className="py-2"><DocumentosVenta nroRemito={d.nroRemito} nroFactura={d.nroFactura} />{formatFecha(d.vencimiento)}</td><td>{dinero(d.saldo)}</td>
+            <td className="py-2"><p>{d.clienteNombre} <Origen origen={d.origen}/></p><DocumentosVenta nroRemito={d.nroRemito} nroFactura={d.nroFactura} />{formatFecha(d.vencimiento)}</td><td>{dinero(d.saldo)}</td>
             <td><input aria-label={`Aplicar a remito ${d.nroRemito ?? d.ventaId}`} className="w-28 border rounded p-2" type="number" min="0" max={d.saldo} step="0.01" value={d.aplicar} onChange={e => setPreview(p => p && ({ ...p, deudas: p.deudas.map(x => x.cobranzaId === d.cobranzaId ? { ...x, aplicar: Number(e.target.value) } : x) }))} /></td>
             <td>{dinero(d.saldo - d.aplicar)}</td>
           </tr>)}</tbody></table></div>
         <p>Distribuido: {dinero(preview.deudas.reduce((n,d) => n + d.aplicar, 0))} de {dinero(Number(monto))}</p>
+        {grupoId && <p>Saldo a favor del grupo tras esta distribución · {dinero(Number(monto)-aplicado)}</p>}
         {!valid && <p role="alert" className="text-red-700">Distribuí el importe completo sin superar los saldos. Usá cero para excluir una operación.</p>}
       </div>}
     </fieldset>

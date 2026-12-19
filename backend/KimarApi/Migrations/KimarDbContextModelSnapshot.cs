@@ -315,10 +315,19 @@ namespace KimarApi.Migrations
                     b.Property<Guid>("ClienteId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("DetalleExterno")
+                        .HasColumnType("text");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("FacturaExterna")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("FacturaLibreId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateOnly>("Fecha")
                         .HasColumnType("date");
@@ -328,6 +337,9 @@ namespace KimarApi.Migrations
 
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("FechaOperacion")
+                        .HasColumnType("date");
 
                     b.Property<string>("FormaPago")
                         .IsRequired()
@@ -342,12 +354,25 @@ namespace KimarApi.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<decimal>("PagadoHistorico")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("RemitoExterno")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("RevisionId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("VentaId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ClienteId");
+
+                    b.HasIndex("FacturaLibreId")
+                        .IsUnique();
 
                     b.HasIndex("VentaId", "Estado");
 
@@ -971,6 +996,24 @@ namespace KimarApi.Migrations
                     b.ToTable("GastosFijos");
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.GrupoCobranza", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nombre")
+                        .IsUnique();
+
+                    b.ToTable("GruposCobranza");
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.ImputacionPago", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1202,6 +1245,38 @@ namespace KimarApi.Migrations
                     b.ToTable("ItemsVenta");
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.MiembroCobranza", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClienteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Desde")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GrupoCobranzaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("Hasta")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId")
+                        .IsUnique()
+                        .HasFilter("\"Hasta\" IS NULL");
+
+                    b.HasIndex("GrupoCobranzaId");
+
+                    b.ToTable("MiembrosCobranza");
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.MovimientoStock", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1273,7 +1348,7 @@ namespace KimarApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("ClienteId")
+                    b.Property<Guid?>("ClienteId")
                         .HasColumnType("uuid");
 
                     b.Property<DateOnly>("Fecha")
@@ -1289,6 +1364,9 @@ namespace KimarApi.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("GrupoId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Huella")
                         .IsRequired()
@@ -1313,12 +1391,17 @@ namespace KimarApi.Migrations
 
                     b.HasIndex("ClienteId");
 
+                    b.HasIndex("GrupoId");
+
                     b.HasIndex("OperacionId")
                         .IsUnique();
 
                     b.HasIndex("UsuarioId");
 
-                    b.ToTable("PagosCliente");
+                    b.ToTable("PagosCliente", t =>
+                        {
+                            t.HasCheckConstraint("CK_PagoTitular", "num_nonnulls(\"ClienteId\", \"GrupoId\") = 1");
+                        });
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.Pedido", b =>
@@ -1489,7 +1572,7 @@ namespace KimarApi.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
-                    b.Property<Guid>("ClienteId")
+                    b.Property<Guid?>("ClienteId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("ClienteNombre")
@@ -1529,6 +1612,9 @@ namespace KimarApi.Migrations
                     b.Property<string>("FotoContentType")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
+
+                    b.Property<Guid?>("GrupoId")
+                        .HasColumnType("uuid");
 
                     b.Property<TimeOnly?>("Hora")
                         .HasColumnType("time without time zone");
@@ -1571,6 +1657,8 @@ namespace KimarApi.Migrations
 
                     b.HasIndex("ClienteId");
 
+                    b.HasIndex("GrupoId");
+
                     b.HasIndex("Numero")
                         .IsUnique();
 
@@ -1582,7 +1670,10 @@ namespace KimarApi.Migrations
 
                     b.HasIndex("ReceptorId", "Estado", "Fecha");
 
-                    b.ToTable("RecepcionesPago");
+                    b.ToTable("RecepcionesPago", t =>
+                        {
+                            t.HasCheckConstraint("CK_RecepcionTitular", "num_nonnulls(\"ClienteId\", \"GrupoId\") = 1");
+                        });
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.RecepcionPagoArchivo", b =>
@@ -1671,6 +1762,32 @@ namespace KimarApi.Migrations
                         .IsUnique();
 
                     b.ToTable("RenglonesFiscalesLibres");
+                });
+
+            modelBuilder.Entity("KimarApi.Models.Entities.RevisionDeuda", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CobranzaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Datos")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Registro")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CobranzaId");
+
+                    b.ToTable("RevisionesDeuda");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.StockPorProducto", b =>
@@ -2024,12 +2141,19 @@ namespace KimarApi.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("KimarApi.Models.Entities.ComprobanteFiscal", "FacturaLibre")
+                        .WithMany()
+                        .HasForeignKey("FacturaLibreId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("KimarApi.Models.Entities.Venta", "Venta")
                         .WithMany("Cobranzas")
                         .HasForeignKey("VentaId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Cliente");
+
+                    b.Navigation("FacturaLibre");
 
                     b.Navigation("Venta");
                 });
@@ -2299,6 +2423,23 @@ namespace KimarApi.Migrations
                     b.Navigation("Venta");
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.MiembroCobranza", b =>
+                {
+                    b.HasOne("KimarApi.Models.Entities.Cliente", "Cliente")
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("KimarApi.Models.Entities.GrupoCobranza", null)
+                        .WithMany("Miembros")
+                        .HasForeignKey("GrupoCobranzaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cliente");
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.MovimientoStock", b =>
                 {
                     b.HasOne("KimarApi.Models.Entities.Calidad", "Calidad")
@@ -2351,8 +2492,11 @@ namespace KimarApi.Migrations
                     b.HasOne("KimarApi.Models.Entities.Cliente", "Cliente")
                         .WithMany()
                         .HasForeignKey("ClienteId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("KimarApi.Models.Entities.GrupoCobranza", "Grupo")
+                        .WithMany()
+                        .HasForeignKey("GrupoId");
 
                     b.HasOne("KimarApi.Models.Entities.Usuario", null)
                         .WithMany()
@@ -2361,6 +2505,8 @@ namespace KimarApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Cliente");
+
+                    b.Navigation("Grupo");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.Pedido", b =>
@@ -2406,8 +2552,11 @@ namespace KimarApi.Migrations
                     b.HasOne("KimarApi.Models.Entities.Cliente", null)
                         .WithMany()
                         .HasForeignKey("ClienteId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("KimarApi.Models.Entities.GrupoCobranza", "Grupo")
+                        .WithMany()
+                        .HasForeignKey("GrupoId");
 
                     b.HasOne("KimarApi.Models.Entities.PagoCliente", null)
                         .WithMany()
@@ -2419,6 +2568,8 @@ namespace KimarApi.Migrations
                         .HasForeignKey("ReceptorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Grupo");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.RecepcionPagoArchivo", b =>
@@ -2439,6 +2590,17 @@ namespace KimarApi.Migrations
                         .IsRequired();
 
                     b.Navigation("ComprobanteFiscal");
+                });
+
+            modelBuilder.Entity("KimarApi.Models.Entities.RevisionDeuda", b =>
+                {
+                    b.HasOne("KimarApi.Models.Entities.Cobranza", "Cobranza")
+                        .WithMany()
+                        .HasForeignKey("CobranzaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cobranza");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.StockPorProducto", b =>
@@ -2601,6 +2763,11 @@ namespace KimarApi.Migrations
             modelBuilder.Entity("KimarApi.Models.Entities.GastoFijo", b =>
                 {
                     b.Navigation("Instancias");
+                });
+
+            modelBuilder.Entity("KimarApi.Models.Entities.GrupoCobranza", b =>
+                {
+                    b.Navigation("Miembros");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.PagoCliente", b =>

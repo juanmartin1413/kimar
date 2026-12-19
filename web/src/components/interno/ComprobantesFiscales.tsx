@@ -26,6 +26,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
   const [envios, setEnvios] = useState<Record<string, ResumenEnvio>>({})
   const [correoAbierto, setCorreoAbierto] = useState<string | null>(null)
   const [relacionados, setRelacionados] = useState<ComprobanteFiscal[]>([])
+  const [conDeuda,setConDeuda] = useState<string[]>([])
   const [filtros, setFiltros] = useState(() => ({ fechaDesde: params.get('fechaDesde') ?? addDaysIso(today(), -6), fechaHasta: params.get('fechaHasta') ?? today(), clienteId: params.get('clienteId') || '', numero: params.get('numero') || '', origen: params.get('origen') || '', receptor: params.get('receptor') || '' }))
   const [aplicados, setAplicados] = useState(filtros)
   function applyFilters(values: typeof filtros) {
@@ -51,9 +52,9 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
       if (!aplicados.fechaDesde && !aplicados.fechaHasta) query.set('todasFechas', 'true')
     }
     if (estado) query.set('estado', estado)
-    const result = await api.get<{ items: ComprobanteFiscal[]; total: number; relacionados: ComprobanteFiscal[]; envios: Record<string, ResumenEnvio> }>(`/api/facturacion?${query}`)
+    const result = await api.get<{ conDeuda?: string[]; items: ComprobanteFiscal[]; total: number; relacionados: ComprobanteFiscal[]; envios: Record<string, ResumenEnvio> }>(`/api/facturacion?${query}`)
     if (current !== requestId.current) return
-    setItems(result.items); setEnvios(result.envios ?? {}); setRelacionados(result.relacionados); setTotal(result.total); setLoading(false)
+    setConDeuda(result.conDeuda??[]); setItems(result.items); setEnvios(result.envios ?? {}); setRelacionados(result.relacionados); setTotal(result.total); setLoading(false)
   }, [pagina, estado, ventaId, aplicados])
   useEffect(() => {
     if (!canManageData) return
@@ -144,6 +145,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
             verificar ? 'Verificación solicitada a ARCA.' : 'Reintento solicitado. El proceso continuará en segundo plano.'
           )}>{verificar ? 'Verificar emisión' : c.estado === 'autorizado' ? 'Regenerar PDF' : 'Reintentar ahora'}</button>}
           {['rechazado', 'requiere_atencion'].includes(c.estado) && !c.numero && <button className={button} onClick={() => open(c, 'corregir')}>Corregir y confirmar</button>}
+          {canManageData && c.origen==='libre' && c.tipo===1 && c.estado==='autorizado' && c.ambiente==='production' && !nc && <button className={button} onClick={()=>router.push(workHref('/interno/cobranzas/deuda?facturaId='+c.id))}>{conDeuda.includes(c.id)?'Ver cobranza':'Generar deuda'}</button>}
           {canManageData && c.tipo === 1 && c.estado === 'autorizado' && !nc && <button disabled={busy} className={creditButton} onClick={() => open(c, 'nc')}>Emitir NC total</button>}
           {canManageData && c.tipo === 1 && nc?.estado === 'autorizado' && nc.efectoComercial === 'correccion_fiscal' && !relacionados.some(r => r.reemplazaId === c.id) && <button disabled={busy} className={primary} onClick={() => open(c, 'reemplazar')}>Emitir factura de reemplazo</button>}
           {!ventaId && c.ventaId && <Link className={button} href={`/interno/ventas/${c.ventaId}`}>Ver venta</Link>}

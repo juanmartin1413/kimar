@@ -17,7 +17,7 @@ export default function PagoDetailPage() {
         <div className="overflow-x-auto rounded-lg border"><table className="w-full text-sm">
           <thead className="bg-slate-50 text-left"><tr><th className="p-3">Documentos de la venta</th><th className="p-3 text-right">Monto aplicado</th></tr></thead>
           <tbody>{detalle.imputaciones.map(i => <tr key={i.cobranzaId} className="border-t">
-            <td className="p-3"><DocumentosVenta nroRemito={i.nroRemito} nroFactura={i.nroFactura} /></td>
+            <td className="p-3">{i.clienteNombre} <DocumentosVenta nroRemito={i.nroRemito} nroFactura={i.nroFactura} /></td>
             <td className="p-3 text-right font-medium whitespace-nowrap">{dinero(i.monto)}</td>
           </tr>)}</tbody>
         </table></div><AdjuntosPago key={detalle.id} pagoId={detalle.id} /></>}

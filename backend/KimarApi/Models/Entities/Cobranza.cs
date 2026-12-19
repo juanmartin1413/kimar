@@ -11,6 +11,15 @@ public class Cobranza
 
     public Guid? VentaId { get; set; }
 
+    public Guid? FacturaLibreId { get; set; }
+    public ComprobanteFiscal? FacturaLibre { get; set; }
+    public DateOnly? FechaOperacion { get; set; }
+    public string? RemitoExterno { get; set; }
+    public string? FacturaExterna { get; set; }
+    public string? DetalleExterno { get; set; }
+    public decimal PagadoHistorico { get; set; }
+    public Guid? RevisionId { get; set; }
+
     public Guid ClienteId { get; set; }
 
     public DateOnly Fecha { get; set; }

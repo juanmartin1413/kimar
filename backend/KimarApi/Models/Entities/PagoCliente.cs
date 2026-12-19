@@ -7,7 +7,9 @@ public class PagoCliente
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OperacionId { get; set; }
     [MaxLength(64)] public string Huella { get; set; } = "";
-    public Guid ClienteId { get; set; }
+    public Guid? GrupoId { get; set; }
+    public GrupoCobranza? Grupo { get; set; }
+    public Guid? ClienteId { get; set; }
     public Cliente Cliente { get; set; } = null!;
     public Guid UsuarioId { get; set; }
     public DateOnly Fecha { get; set; }

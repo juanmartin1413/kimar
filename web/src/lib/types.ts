@@ -103,6 +103,11 @@ export type FormaPago = 'efectivo' | 'transferencia' | 'cheque'
 export type EstadoCobranza = 'pendiente' | 'cobrado' | 'vencido'
 
 export interface Cobranza {
+  origen?: string
+  fechaOperacion?: string
+  totalOriginal?: number
+  nroRemito?: string
+  nroFactura?: string
   pagoId?: string
   id: string
   ventaId?: string

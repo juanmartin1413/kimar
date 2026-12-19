@@ -29,6 +29,9 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     public DbSet<RecepcionPago> RecepcionesPago => Set<RecepcionPago>();
     public DbSet<PagoCliente> PagosCliente => Set<PagoCliente>();
     public DbSet<ImputacionPago> ImputacionesPago => Set<ImputacionPago>();
+    public DbSet<GrupoCobranza> GruposCobranza => Set<GrupoCobranza>();
+    public DbSet<MiembroCobranza> MiembrosCobranza => Set<MiembroCobranza>();
+    public DbSet<RevisionDeuda> RevisionesDeuda => Set<RevisionDeuda>();
     public DbSet<Cobranza> Cobranzas => Set<Cobranza>();
     public DbSet<CompromisoProv> CompromisosProveedor => Set<CompromisoProv>();
     public DbSet<CuotaProv> CuotasProveedor => Set<CuotaProv>();
@@ -141,6 +144,12 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
         model.Entity<Venta>().HasIndex(v => new { v.ClienteId, v.Estado });
         model.Entity<Venta>().HasIndex(v => v.FechaEntrega);                        // preparaciÃ³n y entregas filtran por fecha
         model.Entity<Venta>().HasIndex(v => new { v.EstadoEntrega, v.RepartidorId }); // "mis pedidos" del repartidor
+        model.Entity<MiembroCobranza>().HasIndex(m => m.ClienteId).IsUnique().HasFilter("\"Hasta\" IS NULL");
+        model.Entity<GrupoCobranza>().HasIndex(g => g.Nombre).IsUnique();
+        model.Entity<Cobranza>().HasIndex(c => c.FacturaLibreId).IsUnique();
+        model.Entity<Cobranza>().HasOne(c => c.FacturaLibre).WithMany().OnDelete(DeleteBehavior.Restrict);
+        model.Entity<PagoCliente>().ToTable(t => t.HasCheckConstraint("CK_PagoTitular", "num_nonnulls(\"ClienteId\", \"GrupoId\") = 1"));
+        model.Entity<RecepcionPago>().ToTable(t => t.HasCheckConstraint("CK_RecepcionTitular", "num_nonnulls(\"ClienteId\", \"GrupoId\") = 1"));
         model.Entity<Cobranza>().HasIndex(c => new { c.VentaId, c.Estado });
         model.Entity<MovimientoStock>().HasIndex(m => new { m.ProductoId, m.Fecha });
 

@@ -1,5 +1,6 @@
+import type { Externa } from './deudas'
 import { Cliente, Venta } from './types'
-import { formatFecha, formatPeso, today } from './format'
+import { formatFecha, formatPesoFiscal as formatPeso, today } from './format'
 import { brandPdf } from './brandPdf'
 import { kimarContact } from './contact'
 import { saldoVenta, proximoVencimiento } from './cuentaCorriente'
@@ -21,13 +22,19 @@ function conceptoVenta(venta: Venta): string {
   return resto > 0 ? `${primero.descripcion} y ${resto} más` : primero.descripcion
 }
 
-function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: string, saldoAFavor = 0, pendienteRecepcion = 0): string {
+function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: string, saldoAFavor = 0, pendienteRecepcion = 0, externas: Externa[] = []): string {
   const direccion = direccionCliente(cliente)
-  const fechas = ventas.map(v => proximoVencimiento(v)).filter((f): f is string => !!f).sort()
+  const pendientes = externas.filter(d=>d.saldo>0)
+  const fechas = ventas.map(v => proximoVencimiento(v)).concat(pendientes.map(d=>d.datos.vencimiento)).filter((f): f is string => !!f).sort()
   const proximoVence = fechas[0]
-  const saldoTotal = ventas.reduce((s, v) => s + saldoVenta(v), 0)
+  const saldoTotal = pendientes.reduce((s,d)=>s+d.saldo,0) + ventas.reduce((s, v) => s + saldoVenta(v), 0)
 
-  const rows = ventas
+  const escapar = (s:string) => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  const rows = pendientes.map(d=>{
+    const x=d.datos
+    const columnas=[formatFecha(x.fechaOperacion),x.items.map(i=>i.cantidad+' '+i.unidad+' '+i.descripcion).join(', ') || 'Deuda',x.remito||'—',d.nroFactura||'—',formatPeso(d.saldo),formatFecha(x.vencimiento),d.saldo<x.total?'Parcial':'Pendiente']
+    return '<tr>'+columnas.map(s=>'<td style="padding:8px 14px;font-size:11px">'+escapar(s)+'</td>').join('')+'</tr>'
+  }).join('') + ventas
     .map((v, i) => {
       const vence = proximoVencimiento(v)
       const estadoLabel = v.estado === 'cobrado_parcial' ? 'Parcial' : 'Pendiente'
@@ -110,13 +117,13 @@ function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: strin
   <div style="margin:20px 24px 0;border:1px solid ${brandPdf.light};border-radius:8px;overflow:hidden;font-family:${brandPdf.fontBody}">
     <div style="background:${brandPdf.navy};color:#fff;font-size:11px;font-weight:700;letter-spacing:1px;padding:8px 16px">RESUMEN DE CUENTA</div>
     <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:12px;border-bottom:1px solid ${brandPdf.light}">
-      <span style="color:#555">Facturas pendientes</span><span style="font-weight:700;color:${brandPdf.navy}">${ventas.length}</span>
+      <span style="color:#555">Operaciones pendientes</span><span style="font-weight:700;color:${brandPdf.navy}">${ventas.length+pendientes.length}</span>
     </div>
     <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:12px;border-bottom:1px solid ${brandPdf.light}">
       <span style="color:#555">Próximo vencimiento</span><span style="font-weight:700;color:#b91c1c">${proximoVence ? formatFecha(proximoVence) : '—'}</span>
     </div>
     <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:13px">
-      <span style="color:#555;font-weight:700">Saldo de ventas</span><span style="font-weight:700;color:#b91c1c">${formatPeso(saldoTotal)}</span>
+      <span style="color:#555;font-weight:700">Saldo pendiente</span><span style="font-weight:700;color:#b91c1c">${formatPeso(saldoTotal)}</span>
     </div>
   </div>
 
@@ -143,9 +150,9 @@ function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: strin
 </html>`
 }
 
-export function downloadEstadoCuenta(cliente: Cliente, ventas: Venta[], saldoAFavor = 0, pendienteRecepcion = 0): void {
+export function downloadEstadoCuenta(cliente: Cliente, ventas: Venta[], saldoAFavor = 0, pendienteRecepcion = 0, externas: Externa[] = []): void {
   const logoUrl = `${window.location.origin}/logoLangoBackground.png`
-  const html = buildEstadoCuentaHTML(cliente, ventas, logoUrl, saldoAFavor, pendienteRecepcion)
+  const html = buildEstadoCuentaHTML(cliente, ventas, logoUrl, saldoAFavor, pendienteRecepcion, externas)
   const win = window.open('', '_blank')
   if (!win) return
   win.document.write(html)

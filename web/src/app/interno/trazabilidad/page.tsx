@@ -12,7 +12,7 @@ import { today, addDaysIso, formatFecha, formatPeso } from '@/lib/format'
 
 type Evento = { id: string; tipo: string; fecha: string; registro: string; estado: string; referencia?: string; importe?: number }
 type Resultado = { cliente: { id: string; nombre: string; activo: boolean }; fechaDesde: string; fechaHasta: string; total: number; items: Evento[] }
-const labels: Record<string, string> = { anulacion_venta: 'Venta anulada', recepcion: 'Recepción de pago', confirmacion: 'Ingreso confirmado', anulacion_recepcion: 'Recepción anulada', aplicacion_saldo: 'Aplicación de saldo a favor', pedido: 'Pedido', venta: 'Venta', preparacion: 'Listo para entrega', entrega: 'Entrega realizada', comprobante: 'Comprobante fiscal', pago: 'Pago recibido' }
+const labels: Record<string, string> = { deuda: 'Registro de deuda', anulacion_venta: 'Venta anulada', recepcion: 'Recepción de pago', confirmacion: 'Ingreso confirmado', anulacion_recepcion: 'Recepción anulada', aplicacion_saldo: 'Aplicación de saldo a favor', pedido: 'Pedido', venta: 'Venta', preparacion: 'Listo para entrega', entrega: 'Entrega realizada', comprobante: 'Comprobante fiscal', pago: 'Pago recibido' }
 const button = 'rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50'
 const primary = 'rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50'
 const field = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2'

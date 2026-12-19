@@ -32,3 +32,22 @@ test('cuenta corriente descuenta imputaciones y créditos, no compromisos pendie
   assert.equal(saldoVenta(venta), 250)
   assert.equal(saldoVenta({ ...venta, creditoAplicado: 300 }), -50)
 })
+
+test('la carga de deuda incluye catálogo y las rutas de cobro conservan sus datos', async () => {
+  const { resourcesForRoute } = await load('../src/lib/dataResources.ts')
+  for (const rol of ['admin','gestor']) {
+    const alta = resourcesForRoute('/interno/cobranzas/deuda', rol)
+    for (const recurso of ['clientes','productos','cobranzas']) assert.ok(alta.includes(recurso))
+    assert.ok(resourcesForRoute('/interno/cobranzas/nueva', rol).includes('ventas'))
+  }
+})
+
+test('una transferencia grupal admite tres aplicaciones entre dos locales', () => {
+  const filas = [
+    { cliente: 'Honorio', saldo: 207200, aplicar: 207200 },
+    { cliente: 'Directorio', saldo: 236800, aplicar: 236800 },
+    { cliente: 'Honorio', saldo: 256500, aplicar: 56000 },
+  ]
+  assert.equal(distribucionValida(filas,500000), true)
+  assert.equal(filas.reduce((s,d)=>s+d.saldo-d.aplicar,0),200500)
+})

@@ -18,7 +18,7 @@ export function resourcesForRoute(path: string, rol?: Rol): Resource[] {
     clientes: ['clientes', 'vendedores'], 'cuenta-corriente': ['clientes', 'vendedores', 'ventas'],
     ventas: ['ventas', 'pedidos', 'clientes', 'vendedores', 'productos', 'cobranzas', 'calidades', 'stockPorProducto'],
     pedidos: ['pedidos', 'clientes', 'vendedores', 'productos', 'ventas', 'stockPorProducto'],
-    'recepcion-pagos': ['clientes'], cobranzas: ['cobranzas', 'clientes', 'ventas'], productos: ['productos', 'calidades'],
+    'recepcion-pagos': ['clientes'], cobranzas: path.startsWith('/interno/cobranzas/deuda') ? ['clientes','productos','cobranzas'] : ['cobranzas', 'clientes', 'ventas'], productos: ['productos', 'calidades'],
     proveedores: ['proveedores', 'compromisosProveedor', 'formasPagoProveedor'],
     compras: ['compras', 'proveedores', 'productos', 'formasPagoProveedor', 'calidades'],
     stock: ['productos', 'stockPorProducto', 'movimientosStock', 'proveedores', 'calidades'],
