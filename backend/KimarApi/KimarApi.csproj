@@ -12,6 +12,7 @@
     <EmbeddedResource Include="Data/Seed/clientes-2026-11-26.json" />
     <EmbeddedResource Include="Data/Seed/clientes-2026-12-17.sql" />
     <EmbeddedResource Include="Data/Seed/deudas-2026-12-19.sql" />
+    <EmbeddedResource Include="Data/Seed/cuentas-excel-2026.sql" />
   </ItemGroup>
 
   <ItemGroup>
