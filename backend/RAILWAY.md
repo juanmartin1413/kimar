@@ -44,6 +44,26 @@ proveedores iniciales.
 - `GET https://tu-api.railway.app/swagger` → Swagger UI
 - `POST /auth/login` con `{"email":"marcos.monclus@kimarcompany.com.ar","password":"kimar123"}`
 
+### Verificación de deudas anteriores al 19/12/2026
+
+Antes del despliegue, verificar el respaldo recuperable de la base y de los archivos como indica [Facturación en Railway](FACTURACION-RAILWAY.md). Al iniciar una versión que incluya `20261219160000_ImportarDeudasDiciembre`, EF aplica una sola vez la [planilla consolidada](KimarApi/Data/Seed/deudas-2026-12-19.sql) sobre la cartera existente. No hace falta correr el script manual de Pescadorita. Una base nueva sin clientes queda sin deudas.
+
+El máximo es de 30 operaciones por $26.863.455. Las coincidencias por factura externa o por cliente, fecha e importe original se omiten. Revisar también los avisos de fichas ambiguas o inactivas y de posibles coincidencias con facturas libres. Una fila omitida requiere conciliación individual, ya que reiniciar la API no repite la migración.
+
+Esta consulta de solo lectura muestra los importes que agregó la migración, incluso si después se registraron pagos. Excluye operaciones previas, incluidas las del script manual. Las revisiones automáticas usan el UUID vacío como identificador de sistema.
+
+```sql
+SELECT c."Nombre", count(*) AS nuevas,
+       sum((r."Datos"::jsonb ->> 'total')::numeric) AS importe_inicial,
+       array_agg(r."Datos"::jsonb ->> 'fechaOperacion' ORDER BY r."Datos"::jsonb ->> 'fechaOperacion') AS fechas
+FROM "RevisionesDeuda" r
+JOIN "Cobranzas" d ON d."Id" = r."CobranzaId"
+JOIN "Clientes" c ON c."Id" = d."ClienteId"
+WHERE r."Datos"::jsonb ->> 'fuente' = '20261219160000_ImportarDeudasDiciembre'
+GROUP BY c."Id", c."Nombre"
+ORDER BY c."Nombre";
+```
+
 ### Contraseñas iniciales
 Todos los usuarios tienen contraseña `Lango2026*`. Cambiarlas después del primer login.
 
