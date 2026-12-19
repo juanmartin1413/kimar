@@ -4,9 +4,11 @@ import { PdfButton } from '@/components/interno/PdfButton'
 
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
-import { Suspense, useState } from 'react'
+import { Venta } from '@/lib/types'
+import { Suspense, useState, useEffect } from 'react'
 import { ResultadoRegistroVenta } from '@/components/interno/ResultadoRegistroVenta'
-import { formatPeso, formatFecha } from '@/lib/format'
+import { useApiQuery } from '@/components/interno/QueryState'
+import { formatPeso, formatFecha, addDaysIso } from '@/lib/format'
 import { api } from '@/lib/api'
 import { downloadRemito } from '@/lib/remitoPdf'
 import { estadoEntregaConfig } from '@/lib/entregas'
@@ -34,7 +36,14 @@ export default function VentasPage() {
     finally { setDescargando(null) }
   }
 
-  const sorted = [...data.ventas].sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion))
+  const pendientes = useApiQuery<{ ventaId: string; nroRemito: string; fechaHecho: string; cliente: string }[]>(canManageData ? '/api/ventas/anulaciones/pendientes' : null)
+  const [filtro, setFiltro] = useState('vigente')
+  const [anuladas, setAnuladas] = useState<Venta[]>([])
+  useEffect(() => {
+    if (filtro === 'vigente') return
+    api.get<Venta[]>('/api/ventas?comercial=anulada').then(setAnuladas).catch(() => setErrorDescarga('No se pudieron cargar las ventas anuladas.'))
+  }, [filtro])
+  const sorted = [...(filtro === 'anulada' ? [] : data.ventas), ...(filtro === 'vigente' ? [] : anuladas)].sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion))
   const listado = useListadoPaginado(sorted, item => item.fechaEntrega)
 
   // Pedidos pendientes that don't have a sale associated
@@ -48,7 +57,7 @@ export default function VentasPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[oklch(0.2_0.06_240)]">Ventas</h1>
-          <p className="text-sm text-[oklch(0.5_0.04_240)]">{data.ventas.length} ventas registradas</p>
+          <p className="text-sm text-[oklch(0.5_0.04_240)]">{sorted.length} ventas</p>
         </div>
         {canCrearVenta && <Link
           href="/interno/ventas/nueva"
@@ -59,6 +68,12 @@ export default function VentasPage() {
       </div>
 
       {errorDescarga && <p role="alert" className="text-red-700">{errorDescarga}</p>}
+
+      {pendientes.error && <button className="text-amber-800 underline" onClick={pendientes.retry}>Reintentar consulta de anulaciones pendientes</button>}
+      {!!pendientes.data?.length && <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <div className="flex justify-between"><strong>Anulaciones con resolución fiscal pendiente ({pendientes.data.length})</strong><button className="underline" onClick={pendientes.retry}>Actualizar</button></div>
+        {pendientes.data.map(p => <Link key={p.ventaId} className="mt-2 block underline" href={'/interno/ventas/' + p.ventaId}>{p.cliente} · {p.nroRemito} · Plazo general hasta el {formatFecha(addDaysIso(p.fechaHecho, 15))}</Link>)}
+      </section>}
 
       {/* Pedidos pendientes section */}
       {canCrearVenta && pedidosPendientes.length > 0 && (
@@ -94,6 +109,7 @@ export default function VentasPage() {
         </div>
       )}
 
+      <div className="flex gap-2 flex-wrap">{Object.entries({ vigente: "Vigentes", anulada: "Anuladas", todas: "Todas" }).map(([key, label]) => <button key={key} aria-pressed={filtro === key} onClick={() => { listado.cambiarPagina(1); setFiltro(key) }} className={cn("rounded-lg border px-4 py-2 text-sm", filtro === key ? "bg-slate-800 text-white" : "bg-white")}>{label}</button>)}</div>
       <FiltrosFecha listado={listado} fechaLabel="fecha de entrega" incluirManana />
 
       <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm overflow-hidden">
@@ -118,7 +134,7 @@ export default function VentasPage() {
               ) : listado.items.map(v => {
                 const cliente = data.clientes.find(c => c.id === v.clienteId)
                 const vendedor = data.vendedores.find(x => x.id === v.vendedorId)
-                const cfg = estadoConfig[v.estado]
+                const cfg = v.anuladaEn ? { label: 'ANULADA', className: 'bg-red-100 text-red-800' } : estadoConfig[v.estado]
                 const puedeDescargarRemito = !!v.nroRemito
                 return (
                   <tr key={v.id} className={cn('border-b border-[oklch(0.93_0.01_240)] hover:bg-[oklch(0.98_0.005_240)]', v.estado === 'debe' && 'bg-red-50/30')}>
@@ -127,9 +143,9 @@ export default function VentasPage() {
                     <td className="py-3 px-4 text-[oklch(0.45_0.04_240)]">{vendedor?.nombre ?? '—'}</td>
                     <td className="py-3 px-4 text-[oklch(0.45_0.04_240)]">{v.nroRemito ?? '—'}</td>
                     <td className="py-3 px-4 text-[oklch(0.45_0.04_240)]">{v.nroFactura || '—'}</td>
-                    <td className="py-3 px-4 font-semibold tabular-nums">{formatPeso(v.total - (v.creditoAplicado ?? 0))}</td>
+                    <td className="py-3 px-4 font-semibold tabular-nums">{formatPeso(v.anuladaEn ? v.total : v.total - (v.creditoAplicado ?? 0))}</td>
                     <td className="py-3 px-4">
-                      <span className={cn('text-xs font-semibold px-2.5 py-1 rounded-full', cfg.className)}>{cfg.label}</span>
+                      <span className={cn('text-xs font-semibold px-2.5 py-1 rounded-full', cfg.className)}>{cfg.label}</span><small className="block mt-1 whitespace-nowrap">{v.anuladaEn ? "Cobranza cancelada · " + v.estadoAnulacionFiscal : "Vigente · " + (v.estadoFiscal ?? (v.nroFactura ? "Facturada" : "Sin factura"))}</small>
                     </td>
                     <td className="py-3 px-4">
                       <span className={cn('text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap', estadoEntregaConfig[v.estadoEntrega ?? 'pendiente'].className)}>
@@ -150,7 +166,7 @@ export default function VentasPage() {
                         <Link
                           href={`/interno/ventas/${v.id}`}
                           className="text-[oklch(0.55_0.04_240)] hover:text-[oklch(0.42_0.14_240)] transition-colors"
-                          title={canManageData ? "Editar venta" : "Ver venta"}
+                          title={!v.anuladaEn && canManageData ? "Editar venta" : "Ver venta"}
                         >
                           <Pencil className="w-4 h-4" />
                         </Link>

@@ -3,6 +3,7 @@ using KimarApi.Models.DTOs;
 using KimarApi.Models.Entities;
 using KimarApi.Services;
 using KimarApi.Data;
+using KimarApi.Services.Facturacion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -33,15 +34,18 @@ public class AdjuntosController(AdjuntoService adjuntoSvc, KimarDbContext db) : 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateAdjuntoRequest req)
     {
-        if (req.EntidadTipo is not ("Compra" or "Venta" or "PagoCliente") || req.EntidadTipo == "Venta" && req.Tipo != "remito_firmado")
+        if (req.EntidadTipo is not ("Compra" or "Venta" or "PagoCliente" or "AnulacionVenta") || req.EntidadTipo == "Venta" && req.Tipo != "remito_firmado")
             return BadRequest(new { error = "Los comprobantes fiscales de ventas se generan exclusivamente desde Facturación." });
-        if (req.EntidadTipo == "PagoCliente") {
-            if (req.Tipo != "comprobante_pago" || !await db.PagosCliente.AnyAsync(p => p.Id == req.EntidadId)) return BadRequest(new { error = "Pago inválido." });
+        if (req.EntidadTipo is "PagoCliente" or "AnulacionVenta") {
+            if (req.EntidadTipo == "AnulacionVenta" && (req.Tipo != "respaldo_anulacion" || !await db.AnulacionesVenta.AnyAsync(a => a.VentaId == req.EntidadId))) return BadRequest();
+            if (req.EntidadTipo == "PagoCliente" && (req.Tipo != "comprobante_pago" || !await db.PagosCliente.AnyAsync(p => p.Id == req.EntidadId))) return BadRequest(new { error = "Pago inválido." });
             if (req.ContentType is not ("application/pdf" or "image/jpeg" or "image/png" or "image/webp")) return BadRequest(new { error = "Adjuntá PDF, JPG, PNG o WebP." });
             if (string.IsNullOrEmpty(req.ContenidoBase64) || req.ContenidoBase64.Length > 11200000) return BadRequest(new { error = "El comprobante debe tener hasta 8 MB." });
             try { if (Convert.FromBase64String(req.ContenidoBase64).Length > 8 * 1024 * 1024) return BadRequest(new { error = "El comprobante supera 8 MB." }); }
             catch (FormatException) { return BadRequest(new { error = "Archivo inválido." }); }
         }
+        await using var gate = req.EntidadTipo == "Venta" ? new FiscalLock(db, FiscalRules.LockKey("editar-venta:" + req.EntidadId)) : null;
+        if (gate != null && (!await gate.TryAcquireAsync(default) || !await db.Ventas.AnyAsync(v => v.Id == req.EntidadId && v.AnuladaEn == null))) return Conflict();
         var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!);
         var adjunto = await adjuntoSvc.GuardarAsync(
             req.EntidadTipo, req.EntidadId, req.Tipo, req.Nombre, req.ContentType, req.ContenidoBase64, userId);
@@ -51,6 +55,11 @@ public class AdjuntosController(AdjuntoService adjuntoSvc, KimarDbContext db) : 
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(Guid id)
     {
+        var a = await db.Adjuntos.FindAsync(id);
+        if (a == null) return NotFound();
+        if (a.EntidadTipo == "AnulacionVenta") return Conflict();
+        await using var gate = a.EntidadTipo == "Venta" ? new FiscalLock(db, FiscalRules.LockKey("editar-venta:" + a.EntidadId)) : null;
+        if (gate != null && (!await gate.TryAcquireAsync(default) || await db.Ventas.AnyAsync(v => v.Id == a.EntidadId && v.AnuladaEn != null))) return Conflict();
         var eliminado = await adjuntoSvc.EliminarAsync(id);
         if (!eliminado) return NotFound();
         return NoContent();

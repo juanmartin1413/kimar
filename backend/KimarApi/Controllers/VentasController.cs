@@ -20,7 +20,7 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
 {
     [HttpGet]
     [Authorize(Roles = Roles.Comercial)]
-    public async Task<IActionResult> GetAll([FromQuery] string? estado, [FromQuery] Guid? clienteId, [FromQuery] bool cuentaCorriente = false)
+    public async Task<IActionResult> GetAll([FromQuery] string? estado, [FromQuery] Guid? clienteId, [FromQuery] bool cuentaCorriente = false, [FromQuery] string comercial = "vigente")
     {
         var rol = User.FindFirst("rol")?.Value;
         var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!);
@@ -40,6 +40,9 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
                 : query.Where(v => v.VendedorId == vendedor.Id);
         }
 
+        if (cuentaCorriente || comercial == "vigente") query = query.Where(v => v.AnuladaEn == null);
+        else if (comercial == "anulada") query = query.Where(v => v.AnuladaEn != null);
+        else if (comercial != "todas") return BadRequest();
         if (estado is not null) query = query.Where(v => v.Estado == estado);
         if (clienteId.HasValue) query = query.Where(v => v.ClienteId == clienteId);
 
@@ -78,7 +81,7 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
             .Include(v => v.Cliente).Include(v => v.Vendedor).Include(v => v.Repartidor)
             .Include(v => v.Items).ThenInclude(i => i.Producto)
             .Include(v => v.Items).ThenInclude(i => i.Calidad)
-            .Where(v => v.FechaEntrega >= desde && v.FechaEntrega <= hasta)
+            .Where(v => v.AnuladaEn == null && v.FechaEntrega >= desde && v.FechaEntrega <= hasta)
             .OrderBy(v => v.FechaEntrega).ThenBy(v => v.Cliente.Nombre)
             .ToListAsync();
 
@@ -232,6 +235,7 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
     {
         var v = await db.Ventas.FindAsync(id);
         if (v is null) return NotFound();
+        if (v.AnuladaEn != null) return Conflict(new { error = "La venta está anulada." });
         if (v.EmitirFactura && req.NroFactura is not null && req.NroFactura != v.NroFactura)
             throw new FiscalException("La numeración fiscal es automática y no puede modificarse.");
         if (req.NroRemito is not null) v.NroRemito = req.NroRemito;
@@ -260,5 +264,6 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
         v.Cobranzas.SelectMany(CobranzaRules.Movimientos).ToList(),
         v.EstadoEntrega, v.RepartidorId, v.Repartidor?.Nombre, v.FechaEntregado, v.MedioEnvio,
         v.EmitirFactura, v.Iva, v.CreditoAplicado,
-        v.Comprobantes.OrderByDescending(c => c.FechaCreacion).FirstOrDefault()?.Estado, v.DiasPlazoPago, v.HoraEntregaDesde, v.HoraEntregaHasta, v.DireccionEntrega);
+        v.Comprobantes.OrderByDescending(c => c.FechaCreacion).FirstOrDefault()?.Estado, v.DiasPlazoPago, v.HoraEntregaDesde, v.HoraEntregaHasta, v.DireccionEntrega,
+        v.AnuladaEn == null ? "vigente" : "anulada", v.AnuladaEn, v.AnuladaEn == null ? null : AnulacionService.EstadoFiscal(v));
 }

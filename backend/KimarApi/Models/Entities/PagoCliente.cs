@@ -21,6 +21,7 @@ public class PagoCliente
 
 public class ImputacionPago
 {
+    public DateTime? RevertidaEn { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid PagoId { get; set; }
     public PagoCliente Pago { get; set; } = null!;

@@ -72,6 +72,7 @@ export interface ItemPedido {
 export type EstadoPedido = 'pendiente' | 'confirmado' | 'cancelado'
 
 export interface Pedido {
+  ventaAnuladaId?: string
   direccionEntrega?: string
   horaEntregaDesde?: string
   horaEntregaHasta?: string
@@ -116,6 +117,11 @@ export interface Cobranza {
 }
 
 export interface Venta {
+  estadoComercial?: "vigente" | "anulada"
+  anuladaEn?: string
+  estadoAnulacionFiscal?: string
+  clienteNombre?: string
+  vendedorNombre?: string
   direccionEntrega?: string
   diasPlazoPago?: number
   emitirFactura?: boolean

@@ -21,6 +21,7 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
     public DbSet<Pedido> Pedidos => Set<Pedido>();
     public DbSet<ItemPedido> ItemsPedido => Set<ItemPedido>();
+    public DbSet<AnulacionVenta> AnulacionesVenta => Set<AnulacionVenta>();
     public DbSet<Venta> Ventas => Set<Venta>();
     public DbSet<ItemVenta> ItemsVenta => Set<ItemVenta>();
     public DbSet<AplicacionSaldo> AplicacionesSaldo => Set<AplicacionSaldo>();

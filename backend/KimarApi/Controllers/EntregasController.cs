@@ -47,7 +47,7 @@ public class EntregasController(KimarDbContext db, EntregaService entregaSvc, Ad
             .Include(v => v.Cliente).Include(v => v.Vendedor).Include(v => v.Repartidor)
             .Include(v => v.Items).ThenInclude(i => i.Producto)
             .Include(v => v.Items).ThenInclude(i => i.Calidad)
-            .Where(v => v.EstadoEntrega != EstadosEntrega.Pendiente
+            .Where(v => v.AnuladaEn == null && v.EstadoEntrega != EstadosEntrega.Pendiente
                      && v.FechaEntrega <= hasta
                      && (v.FechaEntrega >= desde || v.EstadoEntrega == EstadosEntrega.Listo));
 

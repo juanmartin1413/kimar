@@ -23,7 +23,7 @@ public class PedidosController(KimarDbContext db) : ControllerBase
         var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!);
 
         var query = db.Pedidos
-            .Include(p => p.Cliente)
+            .Include(p => p.Venta).Include(p => p.Cliente)
             .Include(p => p.Vendedor)
             .Include(p => p.Items)
             .AsQueryable();
@@ -44,7 +44,7 @@ public class PedidosController(KimarDbContext db) : ControllerBase
     public async Task<IActionResult> GetById(Guid id)
     {
         var p = await db.Pedidos
-            .Include(x => x.Cliente).Include(x => x.Vendedor).Include(x => x.Items)
+            .Include(x => x.Venta).Include(x => x.Cliente).Include(x => x.Vendedor).Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (p is null) return NotFound();
         if (User.FindFirst("rol")?.Value == "vendedor") {
@@ -174,5 +174,5 @@ public class PedidosController(KimarDbContext db) : ControllerBase
     private static PedidoDto Map(Pedido p) => new(
         p.Id, p.ClienteId, p.Cliente?.Nombre ?? "", p.VendedorId, p.Vendedor?.Nombre ?? "",
         p.Fecha, p.Estado, p.Observaciones, p.FechaCreacion,
-        p.Items.Select(i => new ItemPedidoDto(i.Id, i.ProductoId, i.ProductoNombre, i.Cantidad, i.PrecioUnitario, i.Subtotal)).ToList(), p.FechaEntrega, p.HoraEntregaDesde, p.HoraEntregaHasta, p.DireccionEntrega);
+        p.Items.Select(i => new ItemPedidoDto(i.Id, i.ProductoId, i.ProductoNombre, i.Cantidad, i.PrecioUnitario, i.Subtotal)).ToList(), p.FechaEntrega, p.HoraEntregaDesde, p.HoraEntregaHasta, p.DireccionEntrega, p.Venta?.AnuladaEn == null ? null : p.Venta.Id);
 }

@@ -9,7 +9,15 @@ async function load(path) {
   return import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 }
 const { distribucionValida } = await load('../src/lib/cobranzas.ts')
-const { saldoVenta } = await load('../src/lib/cuentaCorriente.ts')
+const { saldoVenta, proximoVencimiento, saldoCliente } = await load('../src/lib/cuentaCorriente.ts')
+
+test('una venta anulada no agrega deuda, crédito duplicado ni vencimientos', () => {
+  const anulada = { clienteId: 'a', total: 100, creditoAplicado: 100, anuladaEn: '2026-12-18',
+    cobranzas: [{ estado: 'cobrado', monto: 40 }, { estado: 'pendiente', monto: 60, fecha: '2026-12-20' }] }
+  assert.equal(saldoVenta(anulada), 0)
+  assert.equal(proximoVencimiento(anulada), undefined)
+  assert.equal(saldoCliente([anulada, { clienteId: 'a', total: 25.25, cobranzas: [] }], 'a'), 25.25)
+})
 
 test('distribución editable admite exclusiones y centavos sin tolerar excesos', () => {
   assert.equal(distribucionValida([{ saldo: 100, aplicar: 100 }, { saldo: 200, aplicar: 200 }, { saldo: 300, aplicar: 50 }], 350), true)

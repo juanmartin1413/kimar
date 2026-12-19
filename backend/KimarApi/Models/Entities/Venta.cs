@@ -7,6 +7,8 @@ public class Venta
 {
     public string? DireccionEntrega { get; set; }
 
+    [ConcurrencyCheck] public DateTime? AnuladaEn { get; set; }
+    public AnulacionVenta? Anulacion { get; set; }
     public bool EmitirFactura { get; set; }
     public Guid? OperacionId { get; set; }
     [MaxLength(64)] public string? HuellaOperacion { get; set; }

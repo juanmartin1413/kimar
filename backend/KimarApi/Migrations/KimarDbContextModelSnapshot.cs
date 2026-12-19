@@ -71,6 +71,59 @@ namespace KimarApi.Migrations
                     b.ToTable("Adjuntos");
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.AnulacionVenta", b =>
+                {
+                    b.Property<Guid>("VentaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("DeudaCancelada")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly>("FechaHecho")
+                        .HasColumnType("date");
+
+                    b.Property<string>("HistorialJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Huella")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Liberado")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NcExterna")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Observaciones")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OperacionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Responsable")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("VentaId");
+
+                    b.HasIndex("OperacionId")
+                        .IsUnique();
+
+                    b.ToTable("AnulacionesVenta");
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.AplicacionSaldo", b =>
                 {
                     b.Property<Guid>("Id")
@@ -940,6 +993,9 @@ namespace KimarApi.Migrations
                     b.Property<Guid>("PagoId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("RevertidaEn")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("UsuarioId")
                         .HasColumnType("uuid");
 
@@ -1799,6 +1855,10 @@ namespace KimarApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AnuladaEn")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("ClienteId")
                         .HasColumnType("uuid");
 
@@ -1914,6 +1974,17 @@ namespace KimarApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("KimarApi.Models.Entities.AnulacionVenta", b =>
+                {
+                    b.HasOne("KimarApi.Models.Entities.Venta", "Venta")
+                        .WithOne("Anulacion")
+                        .HasForeignKey("KimarApi.Models.Entities.AnulacionVenta", "VentaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Venta");
                 });
 
             modelBuilder.Entity("KimarApi.Models.Entities.AplicacionSaldo", b =>
@@ -2590,6 +2661,8 @@ namespace KimarApi.Migrations
 
             modelBuilder.Entity("KimarApi.Models.Entities.Venta", b =>
                 {
+                    b.Navigation("Anulacion");
+
                     b.Navigation("Cobranzas");
 
                     b.Navigation("Comprobantes");

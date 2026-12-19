@@ -56,6 +56,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ComisionService>();
 builder.Services.AddScoped<StockService>();
 builder.Services.AddScoped<VentaService>();
+builder.Services.AddScoped<AnulacionService>();
 builder.Services.AddScoped<FormaPagoProveedorService>();
 builder.Services.AddScoped<CompraService>();
 builder.Services.AddScoped<AdjuntoService>();
@@ -131,6 +132,11 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         context.Response.Headers["Access-Control-Allow-Origin"] = origin;
 
     var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    if (error is DbUpdateConcurrencyException) {
+        context.Response.StatusCode = 409;
+        await context.Response.WriteAsJsonAsync(new { error = "La operación cambió. Actualizá la pantalla." });
+        return;
+    }
     if (error is ComisionException comisionError)
     {
         context.Response.StatusCode = comisionError.Status;

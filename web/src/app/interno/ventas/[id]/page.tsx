@@ -11,6 +11,7 @@ import { formatFecha, formatPeso, addDaysIso } from '@/lib/format'
 import { esEnvioExterno, estadoEntregaConfig, formatFechaHora, medioEnvioLabels, parseApiError } from '@/lib/entregas'
 import { generateId } from '@/lib/storage'
 import { ComprobantesFiscales } from '@/components/interno/ComprobantesFiscales'
+import { AnularVenta, VentaHistorica } from '@/components/interno/AnulacionVenta'
 import { AdjuntosVenta } from '@/components/interno/AdjuntosVenta'
 import { Trash2, ArrowLeft, AlertTriangle, Lock, Info } from 'lucide-react'
 import Link from 'next/link'
@@ -27,14 +28,7 @@ export default function EditarVentaPage() {
   const ventaId = params.id as string
 
   const venta = data.ventas.find(v => v.id === ventaId)
-  if (!venta) {
-    return (
-      <div className="text-center py-20">
-        <p className="text-[oklch(0.5_0.04_240)]">Venta no encontrada</p>
-        <Link href="/interno/ventas" className="text-[oklch(0.42_0.14_240)] hover:underline text-sm mt-2 inline-block">Volver a ventas</Link>
-      </div>
-    )
-  }
+  if (!venta || venta.anuladaEn) return <VentaHistorica id={ventaId} />
 
   return <EditVentaForm ventaId={ventaId} />
 }
@@ -74,6 +68,7 @@ function EditVentaForm({ ventaId }: { ventaId: string }) {
   const [cantidad, setCantidad] = useState('')
   const [precio, setPrecio] = useState('')
   const [calidadId, setCalidadId] = useState('')
+  const [anulando, setAnulando] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -208,16 +203,17 @@ function EditVentaForm({ ventaId }: { ventaId: string }) {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-[oklch(0.2_0.06_240)]">Editar venta</h1>
+          <h1 className="text-2xl font-bold text-[oklch(0.2_0.06_240)]">{anulando ? "Revisión de anulación" : "Editar venta"}</h1>
           <p className="text-sm text-[oklch(0.5_0.04_240)]">
-            {puedeEditarProductos
+            {anulando ? "Verificá los datos registrados antes de confirmar." : puedeEditarProductos
               ? (correccionFiscal ? 'Ajustá los productos para emitir la factura de reemplazo' : 'Modificá los datos de la venta, los productos y el plan de cobro')
               : 'Modificá remito, factura y observaciones. Solo un administrador puede cambiar productos y plan de cobro.'}
           </p>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      {canManageData && <AnularVenta venta={venta} bloqueada={saving || itemsCambiaron || nroRemito !== (venta.nroRemito ?? "") || nroFactura !== (venta.nroFactura ?? "") || observaciones !== (venta.observaciones ?? "")} alAbrir={setAnulando} />}
+      <form hidden={anulando} onSubmit={handleSubmit} className="space-y-5">
         {/* Datos principales */}
         <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm p-6 space-y-4">
           <h2 className="font-semibold text-[oklch(0.25_0.06_240)]">Datos de la venta</h2>
@@ -408,7 +404,7 @@ function EditVentaForm({ ventaId }: { ventaId: string }) {
         )}
       </form>
 
-      {canManageData && venta.emitirFactura && <ComprobantesFiscales ventaId={ventaId} onFiscalChange={revisarPermiso} cambiosSinGuardar={itemsCambiaron || saving} />}
+      {!anulando && canManageData && venta.emitirFactura && <ComprobantesFiscales ventaId={ventaId} onFiscalChange={revisarPermiso} cambiosSinGuardar={itemsCambiaron || saving} />}
       {/* Fuera del form: los documentos se suben/eliminan al instante, no al guardar la venta */}
       {canManageData && <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm p-6 space-y-3">
         <h2 className="font-semibold text-[oklch(0.25_0.06_240)]">Documentos adjuntos</h2>

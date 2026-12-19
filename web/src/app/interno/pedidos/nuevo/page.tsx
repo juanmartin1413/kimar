@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -32,6 +32,15 @@ export default function NuevoPedidoPage() {
   const [error, setError] = useState('')
   const [observaciones, setObservaciones] = useState('')
   const [items, setItems] = useState<ItemPedido[]>([])
+  const copiado = useRef(false)
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("copiar")
+    const p = data.pedidos.find(x => x.id === id)
+    if (!p || copiado.current) return
+    copiado.current = true
+    setClienteId(p.clienteId); setVendedorId(p.vendedorId); setDireccionEntrega(p.direccionEntrega ?? "")
+    setItems(p.items.map(i => ({ ...i, id: generateId() })))
+  }, [data.pedidos])
   const [productoId, setProductoId] = useState('')
   const [cantidad, setCantidad] = useState('')
   const [precio, setPrecio] = useState('')

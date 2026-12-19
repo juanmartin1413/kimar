@@ -14,7 +14,7 @@ interface Fila { adjunto: Adjunto; previewUrl: string | null }
 // "Documentos adjuntos" de una venta (detalle de venta, admin/gestor): lista tipificada de lo que
 // subió el repartidor (remito firmado) y, a futuro, la factura. Lectura + eliminación; la carga
 // se hace desde el módulo de entregas para que la regla "remito firmado ⇒ entregado" viva en un solo lugar.
-export function AdjuntosVenta({ ventaId }: { ventaId: string }) {
+export function AdjuntosVenta({ ventaId, lectura }: { ventaId: string; lectura?: boolean }) {
   const { getAdjuntos, getAdjuntoContenido, eliminarAdjunto } = useData()
   const { canManageData } = useAuth()
   const [error, setError] = useState('')
@@ -88,7 +88,7 @@ export function AdjuntosVenta({ ventaId }: { ventaId: string }) {
                 {f.adjunto.usuarioNombre ? ` · Subido por ${f.adjunto.usuarioNombre}` : ''}
               </p>
             </div>
-            {canManageData && (
+            {canManageData && !lectura && (
               <button
                 type="button"
                 onClick={() => handleEliminar(f.adjunto)}

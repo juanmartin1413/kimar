@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
-import { ItemVenta } from '@/lib/types'
+import { ItemVenta, Venta } from '@/lib/types'
 import { formatPeso, formatFecha, today, addDaysIso } from '@/lib/format'
 import { generateId } from '@/lib/storage'
 import { Trash2, ArrowLeft, Loader2 } from 'lucide-react'
@@ -57,6 +57,19 @@ export default function NuevaVentaPage() {
   const [confirmSale, setConfirmSale] = useState(false)
   const [showWarning, setShowWarning] = useState(false)
   useEffect(() => { if (showWarning) document.getElementById('revision-factura')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [showWarning])
+
+  useEffect(() => {
+    const id = searchParams.get("copiar")
+    if (!id) return
+    const abort = new AbortController()
+    api.get<Venta>("/api/ventas/" + id, abort.signal).then(v => {
+      if (abort.signal.aborted) return
+      setClienteId(v.clienteId); setVendedorElegido(v.vendedorId); setEmitirFactura(!!v.emitirFactura)
+      setDireccionEntrega(v.direccionEntrega ?? "")
+      setItems(v.items.map(i => ({ ...i, id: generateId() })))
+    }).catch(e => { if (!abort.signal.aborted) setError(e.message) })
+    return () => abort.abort()
+  }, [searchParams])
 
   // Auto-select pedido from URL query param
   useEffect(() => {
@@ -255,6 +268,7 @@ export default function NuevaVentaPage() {
         </div>
       </div>
 
+      {searchParams.get("copiar") && <p className="rounded-lg bg-amber-50 p-3">Copia de venta. Revisá precios, stock, dirección y fecha antes de registrar.</p>}
       <form onSubmit={handleSubmit} className="space-y-5">
         <fieldset disabled={preparingPreview || saving} className="space-y-5">
         {/* Pedido base */}

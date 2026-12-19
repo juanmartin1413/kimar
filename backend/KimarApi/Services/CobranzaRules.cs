@@ -47,7 +47,7 @@ public static class CobranzaRules
     {
         if (Saldo(c) > 0)
             yield return new(c.Id, c.VentaId, c.ClienteId, c.Cliente?.Nombre ?? "", c.Fecha, Saldo(c), "", "pendiente", c.Observaciones, c.FechaCreacion, null);
-        foreach (var i in c.Imputaciones)
+        foreach (var i in c.Imputaciones.Where(i => i.RevertidaEn == null))
             yield return new(i.Id, c.VentaId, c.ClienteId, c.Cliente?.Nombre ?? "", i.Pago.Fecha, i.Monto,
                 i.Pago.FormaPago, "cobrado", i.Pago.Observaciones, i.Pago.FechaCreacion, i.Pago.Fecha, i.PagoId);
     }

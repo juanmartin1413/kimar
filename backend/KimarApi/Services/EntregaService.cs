@@ -1,4 +1,5 @@
 using KimarApi.Data;
+using KimarApi.Services.Facturacion;
 using KimarApi.Models;
 using KimarApi.Models.DTOs;
 using KimarApi.Models.Entities;
@@ -29,7 +30,7 @@ public class EntregaService(KimarDbContext db, AdjuntoService adjuntoSvc)
     public async Task<ResultadoEntrega> MarcarListoAsync(Guid ventaId, Guid? repartidorId, string? medioEnvio)
     {
         var venta = await db.Ventas.FindAsync(ventaId);
-        if (venta is null) return ResultadoEntrega.NoEncontrado;
+        if (venta is null || venta.AnuladaEn != null) return ResultadoEntrega.NoEncontrado;
         if (venta.EstadoEntrega == EstadosEntrega.Entregado) return ResultadoEntrega.Fallo(ErrorYaEntregada);
 
         var medio = medioEnvio ?? MediosEnvio.Reparto;
@@ -54,7 +55,7 @@ public class EntregaService(KimarDbContext db, AdjuntoService adjuntoSvc)
     public async Task<ResultadoEntrega> VolverAPreparacionAsync(Guid ventaId)
     {
         var venta = await db.Ventas.FindAsync(ventaId);
-        if (venta is null) return ResultadoEntrega.NoEncontrado;
+        if (venta is null || venta.AnuladaEn != null) return ResultadoEntrega.NoEncontrado;
         if (venta.EstadoEntrega == EstadosEntrega.Entregado) return ResultadoEntrega.Fallo(ErrorYaEntregada);
 
         venta.EstadoEntrega = EstadosEntrega.Pendiente;
@@ -69,7 +70,7 @@ public class EntregaService(KimarDbContext db, AdjuntoService adjuntoSvc)
     public async Task<ResultadoEntrega> TomarAsync(Guid ventaId, Guid repartidorUserId)
     {
         var venta = await db.Ventas.FindAsync(ventaId);
-        if (venta is null) return ResultadoEntrega.NoEncontrado;
+        if (venta is null || venta.AnuladaEn != null) return ResultadoEntrega.NoEncontrado;
         if (venta.EstadoEntrega != EstadosEntrega.Listo) return ResultadoEntrega.Fallo("El pedido no está listo para entrega.");
         if (MediosEnvio.EsExterno(venta.MedioEnvio)) return ResultadoEntrega.Fallo("El pedido sale por un envío externo.");
         if (venta.RepartidorId is not null && venta.RepartidorId != repartidorUserId)
@@ -83,7 +84,7 @@ public class EntregaService(KimarDbContext db, AdjuntoService adjuntoSvc)
     public async Task<ResultadoEntrega> SoltarAsync(Guid ventaId, Guid userId, bool esGestion)
     {
         var venta = await db.Ventas.FindAsync(ventaId);
-        if (venta is null) return ResultadoEntrega.NoEncontrado;
+        if (venta is null || venta.AnuladaEn != null) return ResultadoEntrega.NoEncontrado;
         if (venta.EstadoEntrega == EstadosEntrega.Entregado) return ResultadoEntrega.Fallo(ErrorYaEntregada);
         if (!esGestion && venta.RepartidorId != userId) return ResultadoEntrega.Prohibido;
 
@@ -97,7 +98,7 @@ public class EntregaService(KimarDbContext db, AdjuntoService adjuntoSvc)
     public async Task<ResultadoEntrega> MarcarEntregadoExternoAsync(Guid ventaId, MarcarEntregadoRequest req, Guid userId)
     {
         var venta = await db.Ventas.FindAsync(ventaId);
-        if (venta is null) return ResultadoEntrega.NoEncontrado;
+        if (venta is null || venta.AnuladaEn != null) return ResultadoEntrega.NoEncontrado;
         if (venta.EstadoEntrega == EstadosEntrega.Entregado) return ResultadoEntrega.Fallo(ErrorYaEntregada);
         if (venta.EstadoEntrega != EstadosEntrega.Listo) return ResultadoEntrega.Fallo("El pedido todavía no está listo para entrega.");
         if (!MediosEnvio.EsExterno(venta.MedioEnvio))
@@ -123,7 +124,11 @@ public class EntregaService(KimarDbContext db, AdjuntoService adjuntoSvc)
         Guid ventaId, CreateDocumentoEntregaRequest req, Guid userId, bool esGestion)
     {
         var venta = await db.Ventas.FindAsync(ventaId);
-        if (venta is null) return (ResultadoEntrega.NoEncontrado, null);
+        if (venta is null || venta.AnuladaEn != null) return (ResultadoEntrega.NoEncontrado, null);
+        await using var gate = new FiscalLock(db, FiscalRules.LockKey("editar-venta:" + ventaId));
+        if (!await gate.TryAcquireAsync(default)) return (ResultadoEntrega.Fallo("La venta se está procesando."), null);
+        await db.Entry(venta).ReloadAsync();
+        if (venta.AnuladaEn != null) return (ResultadoEntrega.NoEncontrado, null);
         if (venta.EstadoEntrega == EstadosEntrega.Pendiente)
             return (ResultadoEntrega.Fallo("El pedido todavía no está listo para entrega."), null);
         if (!esGestion && venta.RepartidorId != userId) return (ResultadoEntrega.Prohibido, null);

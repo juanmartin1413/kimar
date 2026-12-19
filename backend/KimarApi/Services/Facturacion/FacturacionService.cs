@@ -60,11 +60,22 @@ public partial class FacturacionService(KimarDbContext db, FiscalConfig config)
         var original = await db.ComprobantesFiscales.Include(c => c.Venta).FirstOrDefaultAsync(c => c.Id == id, ct);
         if (original is null || original.Tipo != 1 || original.Estado != "autorizado" || (original.VentaId is null && original.Origen != "libre"))
             throw new FiscalException("Elegí una factura autorizada emitida desde este módulo.");
+        await using var ventaLock = new FiscalLock(db, FiscalRules.LockKey("editar-venta:" + (original.VentaId ?? id)));
+        if (!await ventaLock.TryAcquireAsync(ct) || await db.Ventas.AnyAsync(v => v.Id == original.VentaId && v.AnuladaEn != null, ct)) throw new FiscalException("La venta está bloqueada o anulada.");
         var existing = await db.ComprobantesFiscales.FirstOrDefaultAsync(c => c.ComprobanteOrigenId == id, ct);
         if (existing is not null) return existing; // una sola NC total, incluidos los reenvíos concurrentes
         if (string.IsNullOrWhiteSpace(req.Motivo) || req.Motivo.Length > 500 ||
             !(req.EfectoComercial == "correccion_fiscal" || req.EfectoComercial == (original.Origen == "libre" ? "anular_factura" : "anular_venta")))
             throw new FiscalException("Indicá motivo y si se anula la venta o solamente se corrige la factura.");
+        var c = NuevaNc(original, req, user);
+        db.ComprobantesFiscales.Add(c);
+        if (c.Origen == "libre") SetLibreData(c, FiscalRules.Deserialize<DatosFiscales>(c.DatosJson));
+        await db.SaveChangesAsync(ct);
+        return c;
+    }
+
+    internal static ComprobanteFiscal NuevaNc(ComprobanteFiscal original, NotaCreditoRequest req, Guid user)
+    {
         var c = new ComprobanteFiscal {
             Origen = original.Origen, ConfirmadoEn = DateTime.UtcNow,
             VentaId = original.VentaId, ClienteId = original.ClienteId, UsuarioId = user, EmisorId = original.EmisorId,
@@ -80,9 +91,6 @@ public partial class FacturacionService(KimarDbContext db, FiscalConfig config)
             FiscalRules.ValidateEmision(ncData.Emision, c.Fecha, c.Tipo);
             c.DatosJson = FiscalRules.Serialize(ncData);
         }
-        db.ComprobantesFiscales.Add(c);
-        if (c.Origen == "libre") SetLibreData(c, ncData);
-        await db.SaveChangesAsync(ct);
         return c;
     }
     public static void ValidateDescriptions(IList<string> descriptions, int count, string? notes)
@@ -104,6 +112,7 @@ public partial class FacturacionService(KimarDbContext db, FiscalConfig config)
             await db.ComprobantesFiscales.AnyAsync(r => r.ReemplazaId == id, ct))
             throw new FiscalException("Se necesita una NC total autorizada por corrección fiscal sin reemplazo solicitado.");
         var venta = await db.Ventas.AsNoTracking().Include(v => v.Items).SingleAsync(v => v.Id == original.VentaId, ct);
+        if (venta.AnuladaEn != null) throw new FiscalException("Una venta anulada no puede refacturarse.");
         var rows = venta.Items.OrderBy(i => i.Id).ToList();
         var requests = rows.Select(i => new ItemVentaRequest(i.ProductoId, i.Descripcion, i.Cantidad, i.PrecioUnitario, i.CalidadId)).ToList();
         FiscalRules.ValidateItems(requests);
@@ -133,6 +142,7 @@ public partial class FacturacionService(KimarDbContext db, FiscalConfig config)
 
         await using var saleGate = new FiscalLock(db, FiscalRules.LockKey("editar-venta:" + c.VentaId));
         if (!await saleGate.TryAcquireAsync(ct)) throw new FiscalException("La venta está siendo editada. Volvé a consultar.");
+        if (c.Tipo == 1 && await db.Ventas.AnyAsync(v => v.Id == c.VentaId && v.AnuladaEn != null, ct)) throw new FiscalException("Venta anulada.");
         if (reemplazo)
         {
             if (c.Tipo != 1 || c.Estado != "autorizado" || !await db.ComprobantesFiscales.AnyAsync(n =>

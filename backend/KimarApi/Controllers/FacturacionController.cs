@@ -151,7 +151,10 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
         if (c is null || (c.VentaId is null && !(c.Origen == "libre" && c.ConfirmadoEn != null))) return NotFound();
         await using var gate = new FiscalLock(db, FiscalRules.LockKey($"{c.Ambiente}:{c.CuitEmisor}:{c.PuntoVenta}:{c.Tipo}"));
         if (!await gate.TryAcquireAsync(HttpContext.RequestAborted)) return Conflict(new { error = "Hay una emisión en curso. Volvé a consultar." });
+        await using var ventaGate = c.VentaId == null ? null : new FiscalLock(db, FiscalRules.LockKey("editar-venta:" + c.VentaId));
+        if (ventaGate != null && !await ventaGate.TryAcquireAsync(default)) return Conflict(new { error = "La venta se está procesando." });
         await db.Entry(c).ReloadAsync();
+        if (c.Estado == "cancelado") return Conflict(new { error = "Solicitud cancelada por anulación de venta." });
         if (soloVerificar && (c.Numero is null || c.Cae is not null))
             return Conflict(new { error = "La reserva cambió. Actualizá el listado para ver el resultado." });
         if (c.Estado == "rechazado") throw new FiscalException("Corregí los datos rechazados antes de reintentar.");
@@ -167,8 +170,11 @@ public class FacturacionController(KimarDbContext db, FacturacionService svc, Fi
         return Accepted(FacturacionService.Map(c));
     }
     [HttpPost("{id:guid}/nota-credito")]
-    public async Task<IActionResult> NotaCredito(Guid id, NotaCreditoRequest req) =>
-        Accepted(FacturacionService.Map(await svc.CrearNcAsync(id, req, UserId, HttpContext.RequestAborted)));
+    public async Task<IActionResult> NotaCredito(Guid id, NotaCreditoRequest req)
+    {
+        if (req.EfectoComercial == "anular_venta") return Conflict(new { error = "Anulá la venta desde su detalle para revisar cobros y mercadería." });
+        return Accepted(FacturacionService.Map(await svc.CrearNcAsync(id, req, UserId, HttpContext.RequestAborted)));
+    }
     [HttpPost("{id:guid}/corregir")]
     public async Task<IActionResult> Corregir(Guid id, CorregirFiscalRequest req) =>
         Ok(FacturacionService.Map(await svc.CorregirAsync(id, req, UserId, false, HttpContext.RequestAborted)));

@@ -73,6 +73,17 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
             .Include(c => c.Venta!).ThenInclude(v => v.Vendedor)
             .Include(c => c.Venta!).ThenInclude(v => v.Items)
             .SingleAsync(c => c.Id == id, ct);
+        if (c.Tipo == 1 && c.Venta?.AnuladaEn != null)
+        {
+            foreach (var envio in pendientes.Where(e => e.IntentoAutomatico != null))
+            {
+                envio.Estado = "cancelado";
+                envio.Procesado = Ahora;
+            }
+            await db.SaveChangesAsync(ct);
+            if (actual.IntentoAutomatico != null) return;
+            pendientes.RemoveAll(e => e.IntentoAutomatico != null);
+        }
         if (c.RutaPdf == null) return;
         var automatico = pendientes.FirstOrDefault(e => e != actual && e.IntentoAutomatico != null);
         bool transmitiendo = false;

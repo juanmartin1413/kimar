@@ -18,7 +18,7 @@ public class VentaService(KimarDbContext db, StockService stockSvc)
             .Include(v => v.Cobranzas).ThenInclude(c => c.Imputaciones).ThenInclude(i => i.Pago)
             .FirstOrDefaultAsync(v => v.Id == ventaId);
 
-        if (venta is null) return;
+        if (venta is null || venta.AnuladaEn != null) return;
 
         var cobrado = venta.Cobranzas.SelectMany(c => c.Imputaciones).Sum(i => i.Monto);
 
@@ -72,6 +72,7 @@ public class VentaService(KimarDbContext db, StockService stockSvc)
             .Include(v => v.Cobranzas).ThenInclude(c => c.Imputaciones).ThenInclude(i => i.Pago)
             .FirstOrDefaultAsync(v => v.Id == ventaId);
         if (venta is null) return new ResultadoEdicionVenta(false, null, NotFound: true);
+        if (venta.AnuladaEn != null) return new(false, "La venta está anulada.");
         if (!CobranzaRules.HorarioValido(req.FechaEntrega, req.HoraEntregaDesde, req.HoraEntregaHasta)) return new(false, "Revisá el horario de entrega.");
         if (req.Cobranzas?.Count > 0) return new(false, "El compromiso se calcula automáticamente.");
         if (venta.VendedorId != req.VendedorId && await db.ComisionDetalles.AnyAsync(d => d.VentaId == ventaId))

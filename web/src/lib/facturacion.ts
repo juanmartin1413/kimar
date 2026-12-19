@@ -19,7 +19,7 @@ export interface ComprobanteFiscal {
 export interface FiscalConfig { ambiente: string; emisor?: EmisorFiscal; reintentoMinutos: number; error?: string }
 export const fiscalLabels: Record<string, string> = {
   borrador: 'Borrador', pendiente: 'Pendiente de emisión', en_proceso: 'Emitiendo', desconocido: 'Verificando emisión',
-  autorizado: 'Autorizado', rechazado: 'Rechazado: corregir datos', requiere_atencion: 'Requiere intervención',
+  cancelado: 'Solicitud cancelada', autorizado: 'Autorizado', rechazado: 'Rechazado: corregir datos', requiere_atencion: 'Requiere intervención',
 }
 export function fiscalStatusClass(estado: string, acreditada = false) {
   if (acreditada) return 'bg-slate-100 text-slate-700'

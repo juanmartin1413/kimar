@@ -47,7 +47,8 @@ public record VentaDto(
     string? RepartidorNombre,
     DateTime? FechaEntregado,
     string MedioEnvio,
-    bool EmitirFactura = false, decimal Iva = 0, decimal CreditoAplicado = 0, string? EstadoFiscal = null, int DiasPlazoPago = 15, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null, string? DireccionEntrega = null);
+    bool EmitirFactura = false, decimal Iva = 0, decimal CreditoAplicado = 0, string? EstadoFiscal = null, int DiasPlazoPago = 15, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null, string? DireccionEntrega = null,
+    string EstadoComercial = "vigente", DateTime? AnuladaEn = null, string? EstadoAnulacionFiscal = null);
 
 public record ItemVentaRequest(
     Guid ProductoId,

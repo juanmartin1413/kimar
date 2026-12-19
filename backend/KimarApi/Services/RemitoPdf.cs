@@ -39,7 +39,7 @@ public static class RemitoPdf
             page.Append("q 64 0 0 64 36 744 cm /Logo Do Q\n");
             Text("KIMAR", 118, 785, 24, true);
             Text("MARISCOS PREMIUM", 118, 764, 9);
-            Text("REMITO", 385, 790, 15, true);
+            Text(venta.AnuladaEn == null ? "REMITO" : "VENTA ANULADA", 385, 790, 15, true);
             Text($"N° {venta.NroRemito}", 385, 769);
             Text(venta.FechaEntrega.ToString("dd/MM/yyyy"), 385, 752);
             page.Append($"{gold} rg 36 731 523 3 re f\n");

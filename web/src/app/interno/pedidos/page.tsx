@@ -76,7 +76,7 @@ export default function PedidosPage() {
                     <td className="py-3 px-4 font-semibold tabular-nums">{formatPeso(total)}</td>
                     <td className="py-3 px-4">
                       <span className={cn('text-xs font-semibold px-2.5 py-1 rounded-full', estadoColors[p.estado])}>
-                        {p.estado.toUpperCase()}
+                        {p.ventaAnuladaId ? "VENTA ANULADA" : p.estado.toUpperCase()}
                       </span>
                     </td>
                     <td className="py-3 px-4">

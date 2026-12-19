@@ -43,12 +43,14 @@ export default function EntregasPage() {
   const manana = addDaysIso(hoy, 1)
   const finSemana = addDaysIso(hoy, DIAS_SEMANA)
 
+  const [avisos, setAvisos] = useState<{ id: string; cliente: string; nroRemito: string }[]>([])
   const request = useRef(0)
   const cargar = useCallback(async () => {
     const version = ++request.current
     setIsLoading(true)
     setError('')
     try {
+      if (isRepartidor) api.get<typeof avisos>("/api/ventas/reparto-anulado").then(setAvisos).catch(() => setError("No se pudieron consultar las cancelaciones."))
       const rows = await api.get<VentaEntrega[]>(`/api/entregas?desde=${hoy}&hasta=${finSemana}`)
       if (version === request.current) setVentas(rows)
     } catch {
@@ -56,10 +58,13 @@ export default function EntregasPage() {
     } finally {
       if (version === request.current) setIsLoading(false)
     }
-  }, [hoy, finSemana])
+  }, [hoy, finSemana, isRepartidor])
 
   useEffect(() => {
-    if (canVerEntregas) cargar()
+    if (!canVerEntregas) return
+    cargar()
+    const timer = setInterval(cargar, 60000)
+    return () => clearInterval(timer)
   }, [canVerEntregas, cargar])
 
   // Pedidos listos de días anteriores que no se entregaron: el backend los sigue devolviendo
@@ -164,6 +169,7 @@ export default function EntregasPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold">Pedidos a entregar</h1>
+          {avisos.map(a => <p role="alert" key={a.id} className="mt-2 rounded bg-red-50 p-2 text-red-800">Entrega cancelada · {a.cliente} · {a.nroRemito}. No entregar.</p>)}
           <p className="text-gray-600 text-sm md:text-base">Pedidos listos para repartir y constancias de entrega</p>
         </div>
         <Button variant="outline" onClick={cargar} disabled={isLoading} className="gap-2 h-10">

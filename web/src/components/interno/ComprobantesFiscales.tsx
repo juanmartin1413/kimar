@@ -115,7 +115,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
     </form>}
     {loading ? <p>Cargando comprobantes…</p> : !items.length ? (error ? null : <p className="text-gray-500">Sin comprobantes fiscales.</p>) : items.map(c => {
       const nc = relacionados.find(n => n.comprobanteOrigenId === c.id && n.estado === 'autorizado') ?? relacionados.find(n => n.comprobanteOrigenId === c.id)
-      const old = c.estado !== 'autorizado' && Date.now() - Date.parse(c.fechaCreacion) > 3600000
+      const old = c.estado !== 'cancelado' && c.estado !== 'autorizado' && Date.now() - Date.parse(c.fechaCreacion) > 3600000
       const verificar = c.numero != null && !c.cae
       return <article key={c.id} className={`rounded-xl border p-4 space-y-3 ${old ? 'border-amber-400 bg-amber-50' : 'bg-white border-gray-200'}`}>
         <div className="flex flex-wrap justify-between gap-2">
@@ -139,7 +139,7 @@ export function ComprobantesFiscales({ ventaId, onFiscalChange, cambiosSinGuarda
           {c.pdfDisponible && <PdfButton disabled={busy} onClick={() => run(() => api.download(`/api/facturacion/${c.id}/pdf`, `${c.tipo === 3 ? 'NC' : 'FC'}-A-${c.numeroCompleto}.pdf`), 'PDF descargado')}>Descargar PDF</PdfButton>}
           {c.estado === 'autorizado' && c.pdfDisponible && <BotonCorreo tipo={c.tipo} abierto={correoAbierto === c.id}
             onClick={() => setCorreoAbierto(correoAbierto === c.id ? null : c.id)} />}
-          {c.estado !== 'rechazado' && c.estado !== 'en_proceso' && (c.estado !== 'autorizado' || !c.pdfDisponible || c.errorPdf) && <button disabled={busy} className={button} onClick={() => run(
+          {c.estado !== 'cancelado' && c.estado !== 'rechazado' && c.estado !== 'en_proceso' && (c.estado !== 'autorizado' || !c.pdfDisponible || c.errorPdf) && <button disabled={busy} className={button} onClick={() => run(
             () => api.post(`/api/facturacion/${c.id}/${verificar ? 'verificar' : 'reintentar'}`),
             verificar ? 'Verificación solicitada a ARCA.' : 'Reintento solicitado. El proceso continuará en segundo plano.'
           )}>{verificar ? 'Verificar emisión' : c.estado === 'autorizado' ? 'Regenerar PDF' : 'Reintentar ahora'}</button>}

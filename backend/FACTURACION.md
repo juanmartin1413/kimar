@@ -58,8 +58,10 @@ Una venta de homologación también afecta stock y cuenta corriente en la base d
 - La confirmación guarda venta, cobranzas, stock y solicitud en una transacción. El worker detecta nuevas solicitudes cada 15 segundos; errores transitorios se reintentan cada 15 minutos, configurables, sin límite de intentos.
 - La venta continúa por preparación, entrega y cobranza durante una caída. Facturación muestra pendientes, último error, próximo intento y alerta tras una hora.
 - Una emisión incierta se consulta antes de reenviarla; la serie no avanza hasta resolver su número. Datos rechazados o configuración inválida requieren intervención. Las fechas vencidas no se cambian silenciosamente.
-- Admin/gestor revisan y reintentan. Solo admin emite NC y reemplazos. La NC total exige elegir entre anular venta (reduce deuda y conserva cobros como saldo a favor) y corrección fiscal (conserva deuda para refacturar).
-- La NC no devuelve stock ni reintegra dinero automáticamente. Las devoluciones físicas se registran mediante el circuito de stock. Aplicación de créditos a otras ventas y reintegros monetarios no forman parte de esta entrega.
+- Admin y gestor pueden anular desde Ventas. La opción «Anular la venta» de Facturación abre el mismo asistente. La corrección exclusivamente fiscal conserva la venta y la deuda y permite emitir un reemplazo.
+- La confirmación cancela la deuda, revierte las imputaciones y libera el dinero como saldo disponible. Una factura vigente genera una NC total en la misma transacción local. ARCA se procesa en segundo plano. Revisar alertas en Ventas ante rechazo o conciliación pendiente.
+- La mercadería se informa por producto y calidad. Solo lo recuperado y apto vuelve al stock. El resto puede quedar pendiente o registrarse como pérdida. Un reintegro monetario requiere un registro financiero independiente.
+- Las NC de anulación históricas ya autorizadas se identifican sin generar pagos, devoluciones ni nuevas emisiones. Antes de intervenir en esos casos conciliar imputaciones, ajustes de stock y reintegros anteriores con sus respaldos.
 - Las comisiones de Luciano y Manolo son de $500 por kg y se habilitan proporcionalmente al cobro bruto de la venta. Las liquidaciones y anticipos se guardan con detalle histórico; una anulación comercial genera un ajuste recuperable si ya se liquidó, y una corrección exclusivamente fiscal conserva la comisión. Ver `COMISIONES.md`.
 - Un error al crear el PDF reintenta solo el documento; nunca vuelve a emitir la factura.
 

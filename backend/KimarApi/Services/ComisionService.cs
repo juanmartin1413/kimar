@@ -84,15 +84,15 @@ public class ComisionService(KimarDbContext db)
             var items = v.Items.OrderBy(i => i.Id).Select(i => new ComisionItem(i.Descripcion, i.Unidad, i.Cantidad, tarifa,
                 i.Unidad == "kg" ? Money(i.Cantidad * tarifa) : 0)).ToList();
             var kg = v.Items.Where(i => i.Unidad == "kg").Sum(i => i.Cantidad);
-            var total = v.Total > 0 && v.CreditoAplicado < v.Total ? Money(kg * tarifa) : 0;
+            var total = v.AnuladaEn == null && v.Total > 0 && v.CreditoAplicado < v.Total ? Money(kg * tarifa) : 0;
             if (v.FechaEntrega <= Hoy) totalGeneradoActual += total;
-            var cobros = v.Cobranzas.SelectMany(c => c.Imputaciones).Where(c => (c.FechaAplicacion ?? c.Pago.Fecha) <= f.Hasta)
+            var cobros = v.Cobranzas.SelectMany(c => c.Imputaciones).Where(i => i.RevertidaEn == null).Where(c => (c.FechaAplicacion ?? c.Pago.Fecha) <= f.Hasta)
                 .OrderBy(c => c.Id).Select(c => new ComisionCobro(c.Id, c.FechaAplicacion ?? c.Pago.Fecha, c.Monto)).ToList();
             var cobrado = cobros.Sum(c => c.Monto);
             var habilitada = v.FechaEntrega <= f.Hasta ? Habilitada(total, cobrado, v.Total) : 0;
             var liquidada = previas.GetValueOrDefault(v.Id);
             // Un corte anterior no revierte cobros que simplemente quedan fuera del período.
-            var actual = Habilitada(total, v.Cobranzas.SelectMany(c => c.Imputaciones).Sum(c => c.Monto), v.Total);
+            var actual = Habilitada(total, v.Cobranzas.SelectMany(c => c.Imputaciones).Where(i => i.RevertidaEn == null).Sum(c => c.Monto), v.Total);
             var pendiente = actual < liquidada ? actual - liquidada : Math.Max(0, habilitada - liquidada);
             var incluida = pendiente < 0 || (v.FechaEntrega <= f.Hasta && (!f.Desde.HasValue || v.FechaEntrega >= f.Desde)
                 && (f.ClienteIds == null || f.ClienteIds.Contains(v.ClienteId)) && (f.VentaIds == null || f.VentaIds.Contains(v.Id)));

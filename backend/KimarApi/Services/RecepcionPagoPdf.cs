@@ -43,7 +43,10 @@ public static class RecepcionPagoPdf
         }
     }
 
-    public static byte[] Render(RecepcionPago recepcion)
+    public static byte[] Render(RecepcionPago recepcion) => RenderDocumento(recepcion, null);
+    public static byte[] Constancia(Venta venta) => RenderDocumento(null, venta);
+
+    private static byte[] RenderDocumento(RecepcionPago? recepcion, Venta? venta)
     {
         const string navy = "0.02 0.12 0.20", gold = "0.72 0.62 0.35";
         var pages = new List<StringBuilder>();
@@ -57,9 +60,13 @@ public static class RecepcionPagoPdf
             page.Append("q 64 0 0 64 36 744 cm /Logo Do Q\n");
             Text("KIMAR", 118, 785, 24, true);
             Text("MARISCOS PREMIUM", 118, 764, 9);
-            Text("RECEPCIÓN", 385, 790, 15, true);
-            Text($"N° {($"RP-{recepcion.Numero:D8}")}", 385, 769);
-            Text("CONSTANCIA DE PAGO", 385, 752, 8);
+            if (recepcion != null)
+            {
+                Text("RECEPCIÓN", 385, 790, 15, true);
+                Text($"N° {($"RP-{recepcion.Numero:D8}")}", 385, 769);
+                Text("CONSTANCIA DE PAGO", 385, 752, 8);
+            }
+            else Text("ANULACIÓN DE VENTA", 350, 780, 14, true);
             page.Append($"{gold} rg 36 731 523 3 re f\n");
             y = 710;
         }
@@ -76,29 +83,45 @@ public static class RecepcionPagoPdf
         }
         NewPage();
         y = 700;
-        Lines("CONSTANCIA DE RECEPCIÓN DE PAGO", true, 13); y -= 16;
-        if (recepcion.Estado == "anulado")
+        if (venta?.Anulacion is { } a)
         {
-            page.Append($"0.99 0.93 0.93 rg 36 {y - 33} 523 44 re f\n");
-            Text("ANULADA · SIN VALIDEZ COMO CONSTANCIA DE PAGO", 48, y - 7, 10, true, "0.65 0.12 0.12");
-            y -= 57;
+            Lines("Constancia interna · Sin valor fiscal", true, 13); y -= 16;
+            Field("IDENTIFICADOR", $"AV-{a.OperacionId}");
+            Field("CLIENTE Y REMITO", $"{venta.Cliente.Nombre} · {venta.NroRemito}");
+            Field("REGISTRO", $"{venta.AnuladaEn?.AddHours(-3):dd/MM/yyyy HH:mm} · {a.Responsable}");
+            Field("MOTIVO", $"{a.Motivo} · {a.Observaciones}");
+            Field("IMPORTE ORIGINAL", Peso(venta.Total));
+            Field("DEUDA CANCELADA / SALDO LIBERADO", $"{Peso(a.DeudaCancelada)} / {Peso(a.Liberado)}");
+            Field("FACTURA Y ESTADO FISCAL", $"{venta.NroFactura} · {AnulacionService.EstadoFiscal(venta)} {a.NcExterna}");
+            foreach (var l in AnulacionService.Lineas(venta))
+                Lines($"{l.Nombre} ({l.Unidad}) · Reingreso {l.Reingresado} · Pérdida {l.Perdido} · Pendiente {l.Pendiente}");
         }
-        page.Append($"0.95 0.96 0.96 rg 36 {y - 84} 523 98 re f\n{gold} rg 36 {y - 84} 3 98 re f\n");
-        Text("IMPORTE RECIBIDO", 48, y - 5, 9, true);
-        Text(Peso(recepcion.Monto), 48, y - 40, 26, true);
-        var medio = recepcion.FormaPago switch { "efectivo" => "Efectivo", "cheque" => "Cheque", "transferencia" => "Transferencia", _ => recepcion.FormaPago };
-        Text("Medio de pago: " + medio, 48, y - 64);
-        y -= 117;
-        Field("CLIENTE", recepcion.ClienteNombre);
-        Field("RECIBIDO POR", recepcion.ReceptorNombre);
-        Field("FECHA Y HORA (APROXIMADA) DE RECEPCIÓN", recepcion.Fecha.ToString("dd/MM/yyyy") +
-            (recepcion.Hora.HasValue ? " · " + recepcion.Hora.Value.ToString("HH:mm") + " h" : " · Hora no registrada"));
-        Ensure(100);
-        page.Append($"{gold} RG 0.6 w 36 {y} m 559 {y} l S\n");
-        y -= 24;
-        Lines("ALCANCE DE ESTA CONSTANCIA", true, 8); y -= 3;
-        Lines("Esta constancia acredita la recepción del importe indicado por la persona identificada. " +
-            "No implica la cancelación total de la cuenta del cliente ni reemplaza la factura correspondiente.", size: 10);
+        else if (recepcion != null)
+        {
+            Lines("CONSTANCIA DE RECEPCIÓN DE PAGO", true, 13); y -= 16;
+            if (recepcion.Estado == "anulado")
+            {
+                page.Append($"0.99 0.93 0.93 rg 36 {y - 33} 523 44 re f\n");
+                Text("ANULADA · SIN VALIDEZ COMO CONSTANCIA DE PAGO", 48, y - 7, 10, true, "0.65 0.12 0.12");
+                y -= 57;
+            }
+            page.Append($"0.95 0.96 0.96 rg 36 {y - 84} 523 98 re f\n{gold} rg 36 {y - 84} 3 98 re f\n");
+            Text("IMPORTE RECIBIDO", 48, y - 5, 9, true);
+            Text(Peso(recepcion.Monto), 48, y - 40, 26, true);
+            var medio = recepcion.FormaPago switch { "efectivo" => "Efectivo", "cheque" => "Cheque", "transferencia" => "Transferencia", _ => recepcion.FormaPago };
+            Text("Medio de pago: " + medio, 48, y - 64);
+            y -= 117;
+            Field("CLIENTE", recepcion.ClienteNombre);
+            Field("RECIBIDO POR", recepcion.ReceptorNombre);
+            Field("FECHA Y HORA (APROXIMADA) DE RECEPCIÓN", recepcion.Fecha.ToString("dd/MM/yyyy") +
+                (recepcion.Hora.HasValue ? " · " + recepcion.Hora.Value.ToString("HH:mm") + " h" : " · Hora no registrada"));
+            Ensure(100);
+            page.Append($"{gold} RG 0.6 w 36 {y} m 559 {y} l S\n");
+            y -= 24;
+            Lines("ALCANCE DE ESTA CONSTANCIA", true, 8); y -= 3;
+            Lines("Esta constancia acredita la recepción del importe indicado por la persona identificada. " +
+                "No implica la cancelación total de la cuenta del cliente ni reemplaza la factura correspondiente.", size: 10);
+        }
         using var logo = typeof(RecepcionPagoPdf).Assembly.GetManifestResourceStream("KimarApi.Assets.kimar-logo.jpg")!;
         using var buffer = new MemoryStream(); logo.CopyTo(buffer);
         var hex = Convert.ToHexString(buffer.ToArray()) + ">";
@@ -111,8 +134,12 @@ public static class RecepcionPagoPdf
         {
             page = pages[i];
             Text("Ventas: +54 9 11 3012-3555 | Adm.: +54 9 11 2572-7299 | ventas@kimarcompany.com", 36, 55, 8);
-            Text("Documento no válido como factura. Constancia de recepción de pago.", 36, 40, 8);
-            Text($"KIMAR | Recepción {($"RP-{recepcion.Numero:D8}")} | Página {i + 1} de {pages.Count}", 36, 24, 8);
+            if (recepcion != null)
+            {
+                Text("Documento no válido como factura. Constancia de recepción de pago.", 36, 40, 8);
+                Text($"KIMAR | Recepción {($"RP-{recepcion.Numero:D8}")} | Página {i + 1} de {pages.Count}", 36, 24, 8);
+            }
+            else Text($"KIMAR | Anulación de venta | Página {i + 1} de {pages.Count}", 36, 24, 8);
             var id = objects.Count + 1; ids.Add(id);
             objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Logo 5 0 R >> >> /Contents {id + 1} 0 R >>");
             var content = page.ToString(); objects.Add($"<< /Length {Encoding.Latin1.GetByteCount(content)} >>\nstream\n{content}endstream");

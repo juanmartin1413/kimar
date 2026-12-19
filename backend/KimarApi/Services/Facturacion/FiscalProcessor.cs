@@ -13,6 +13,8 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
         if (c is null || c.Estado == "borrador" || (c.VentaId is null && !(c.Origen == "libre" && c.ConfirmadoEn != null))) return;
         await using var gate = new FiscalLock(db, FiscalRules.LockKey($"{c.Ambiente}:{c.CuitEmisor}:{c.PuntoVenta}:{c.Tipo}"));
         if (!await gate.TryAcquireAsync(ct)) return;
+        await using var saleGate = new FiscalLock(db, FiscalRules.LockKey("editar-venta:" + (c.VentaId ?? c.Id)));
+        if (!await saleGate.TryAcquireAsync(ct)) return;
         await db.Entry(c).ReloadAsync(ct);
         if (c.Estado == "autorizado") { await SavePdfAsync(c, ct); return; }
         if (c.ProximoIntento is null || c.ProximoIntento > DateTime.UtcNow) return;
@@ -38,6 +40,11 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
                 authorization = await arca.ConsultarAsync(c, ct);
                 if (authorization is null && await arca.UltimoAsync(c, ct) >= c.Numero)
                     throw new FiscalException("La numeración avanzó sin poder recuperar este comprobante. Requiere conciliación.");
+                if (authorization is null && c.Tipo == 1 && await db.Ventas.AnyAsync(v => v.Id == c.VentaId && v.AnuladaEn != null, ct))
+                {
+                    c.Numero = null; c.Estado = attempt.Resultado = "cancelado"; c.ProximoIntento = null;
+                    await db.SaveChangesAsync(ct); return;
+                }
                 if (authorization is null && await RequiereCorreccionTrasConsultaAsync(c, ct))
                     throw new ArcaRejectedException("ARCA confirmó que el número reservado no está autorizado. Revisá la fecha y los datos en «Corregir y confirmar».");
             }
@@ -70,20 +77,25 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
             c.AutorizadoEn = DateTime.UtcNow; c.ProximoIntento = null; c.UltimoError = null;
             if (c.VentaId.HasValue)
             {
-                var venta = await db.Ventas.Include(v => v.Cobranzas).FirstAsync(v => v.Id == c.VentaId, ct);
-                if (c.Tipo == 1 && c.Origen == "venta" && c.Ambiente == "production" && settings?.GetValue<bool>("ZohoMail:Automatico") == true)
+                var venta = await db.Ventas.Include(v => v.Anulacion).Include(v => v.Cobranzas).ThenInclude(x => x.Imputaciones).FirstAsync(v => v.Id == c.VentaId, ct);
+                if (c.Tipo == 1 && venta.Anulacion is { } a)
+                    db.ComprobantesFiscales.Add(FacturacionService.NuevaNc(c, new(a.Motivo, "anular_venta"), a.UsuarioId));
+                if (venta.AnuladaEn == null && c.Tipo == 1 && c.Origen == "venta" && c.Ambiente == "production" && settings?.GetValue<bool>("ZohoMail:Automatico") == true)
                 {
                     var email = await db.Clientes.Where(x => x.Id == venta.ClienteId).Select(x => x.Email).SingleAsync(ct);
                     db.EnviosComprobantes.Add(new() { ComprobanteFiscalId = c.Id, Email = email?.Trim(), IntentoAutomatico = 1,
                         Estado = string.IsNullOrWhiteSpace(email) ? "sin_email" : "pendiente" });
                 }
                 if (c.Tipo == 1) venta.NroFactura = $"{c.PuntoVenta:D5}-{c.Numero:D8}";
-                if (c.Tipo == 3 && c.EfectoComercial == "anular_venta")
+                if (c.Tipo == 3 && c.EfectoComercial == "anular_venta" && venta.AnuladaEn == null)
                 {
-                    venta.CreditoAplicado = venta.Total;
-                    // No borrar pagos, no inventar reintegros, no devolver stock automáticamente.
-                    foreach (var compromiso in venta.Cobranzas) compromiso.Estado = "cancelado";
-                    venta.Estado = "pagado";
+                    // Solicitudes anteriores al circuito integral que todavía estaban en cola.
+                    AnulacionService.Invalidar(venta, DateTime.UtcNow);
+                    var cobrado = venta.Cobranzas.SelectMany(x => x.Imputaciones).Sum(i => i.Monto);
+                    db.AnulacionesVenta.Add(new() { VentaId = venta.Id, OperacionId = c.Id, UsuarioId = c.UsuarioId,
+                        Responsable = await db.Usuarios.Where(u => u.Id == c.UsuarioId).Select(u => u.Nombre).FirstOrDefaultAsync(ct) ?? "Histórico",
+                        Motivo = c.Motivo ?? "NC anterior", Observaciones = "Revisar devolución física", FechaHecho = c.Fecha,
+                        Liberado = cobrado, DeudaCancelada = Math.Max(0, venta.Total - cobrado) });
                 }
             }
             attempt.Resultado = "autorizado"; attempt.Detalle = authorization.Observaciones;
