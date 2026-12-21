@@ -218,8 +218,7 @@ function ResumenTab() {
 }
 
 // ========== VENTAS TAB ==========
-function FiltroFechas({ desde, hasta, hoy, personalizado, aplicar }: RangoVentas & {
-  hoy: string
+function FiltroFechas({ desde, hasta, personalizado, aplicar }: RangoVentas & {
   personalizado: boolean
   aplicar: (rango?: RangoVentas) => void
 }) {
@@ -233,11 +232,11 @@ function FiltroFechas({ desde, hasta, hoy, personalizado, aplicar }: RangoVentas
       if (!invertido) aplicar({ desde: inicio, hasta: fin })
     }}>
       <label className="grid gap-1">Desde
-        <input type="date" required value={inicio} max={hoy} onChange={e => setInicio(e.target.value)}
+        <input type="date" required value={inicio} onChange={e => setInicio(e.target.value)}
           className="rounded-lg border border-slate-300 bg-white px-3 py-2" />
       </label>
       <label className="grid gap-1">Hasta
-        <input type="date" required value={fin} max={hoy} onChange={e => setFin(e.target.value)}
+        <input type="date" required value={fin} onChange={e => setFin(e.target.value)}
           className="rounded-lg border border-slate-300 bg-white px-3 py-2" />
       </label>
       <button type="submit" disabled={!!invertido}
@@ -256,7 +255,7 @@ function VentasTab() {
   const [dia, setDia] = useState<string>()
   const hoy = today()
   const { desde, hasta } = personalizado ?? rangoPredeterminado(periodo, hoy)
-  const { chartData, totalPeriodo, totalDetalle, cantVentas, ticketPromedio, porProducto } = useMemo(
+  const { chartData, totalPeriodo, totalDetalle, cantVentas, ticketPromedio, porProducto, totalKg } = useMemo(
     () => resumenVentas(data.ventas, data.productos, periodo, hoy, { desde, hasta }, dia),
     [data.ventas, data.productos, periodo, hoy, desde, hasta, dia],
   )
@@ -288,11 +287,11 @@ function VentasTab() {
         </div>
       </div>
 
-      <FiltroFechas key={desde + hasta + String(!!personalizado)} desde={desde} hasta={hasta} hoy={hoy}
+      <FiltroFechas key={desde + hasta + String(!!personalizado)} desde={desde} hasta={hasta}
         personalizado={!!personalizado} aplicar={rango => { setPersonalizado(rango); setDia(undefined) }} />
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <p className="mb-3 text-sm text-slate-600">{rango}{periodo === 'diario' && ' · Tocá una barra para ver el detalle del día.'}</p>
+        <p className="mb-3 text-sm text-slate-600">Ventas por fecha de entrega · {rango}{periodo === 'diario' && ' · Tocá una barra para ver el detalle del día.'}</p>
         <div className="overflow-x-auto">
           <div className="flex h-48 items-end gap-1">
             {chartData.map(d => {
@@ -346,6 +345,12 @@ function VentasTab() {
               <td className="py-2">{p.nombre}</td>
               <td className="text-right tabular-nums">{p.kg.toLocaleString('es-AR')}</td>
             </tr>)}</tbody>
+            <tfoot className="border-t-2 border-slate-300 font-semibold">
+              <tr>
+                <th scope="row" className="pt-3 text-left">Total de kilos</th>
+                <td className="pt-3 text-right tabular-nums">{totalKg.toLocaleString('es-AR')}</td>
+              </tr>
+            </tfoot>
           </table>}
       </section>
     </div>

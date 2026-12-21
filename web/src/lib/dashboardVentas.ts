@@ -1,9 +1,5 @@
 import type { Producto, Venta } from './types'
 
-const fechaArgentina = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit',
-})
-
 export type PeriodoVentas = 'diario' | 'semanal' | 'mensual'
 export type RangoVentas = { desde: string; hasta: string }
 
@@ -41,8 +37,8 @@ export function resumenVentas(ventas: Venta[], productos: Producto[], periodo: P
   let cantVentas = 0
   for (const venta of ventas) {
     if (venta.anuladaEn || venta.estadoComercial === 'anulada') continue
-    const fecha = venta.fechaCreacion.length === 10 ? venta.fechaCreacion : fechaArgentina.format(new Date(venta.fechaCreacion))
-    if (fecha > hasta || fecha < desde) continue
+    const fecha = venta.fechaEntrega
+    if (!fecha || fecha > hasta || fecha < desde) continue
     const indice = periodo === 'mensual' ? mesDe(fecha) - mesDe(desde)
       : periodo === 'semanal' ? cantidad - 1 - Math.floor((fin - Date.parse(fecha)) / (7 * diaMs))
       : (Date.parse(fecha) - inicio) / diaMs
@@ -59,5 +55,6 @@ export function resumenVentas(ventas: Venta[], productos: Producto[], periodo: P
     .sort((a, b) => b.kg - a.kg)
   const totalPeriodo = chartData.reduce((s, d) => s + d.total, 0)
   const totalDetalle = seleccionado?.total ?? totalPeriodo
-  return { chartData, porProducto, totalPeriodo, totalDetalle, cantVentas, ticketPromedio: cantVentas ? totalDetalle / cantVentas : 0 }
+  const totalKg = porProducto.reduce((suma, producto) => suma + producto.kg, 0)
+  return { chartData, porProducto, totalKg, totalPeriodo, totalDetalle, cantVentas, ticketPromedio: cantVentas ? totalDetalle / cantVentas : 0 }
 }

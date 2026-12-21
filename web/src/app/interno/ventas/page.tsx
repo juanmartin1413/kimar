@@ -57,7 +57,7 @@ export default function VentasPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[oklch(0.2_0.06_240)]">Ventas</h1>
-          <p className="text-sm text-[oklch(0.5_0.04_240)]">{sorted.length} ventas</p>
+          <p className="text-sm text-[oklch(0.5_0.04_240)]">{listado.total} {listado.total === 1 ? 'venta' : 'ventas'}</p>
         </div>
         {canCrearVenta && <Link
           href="/interno/ventas/nueva"
