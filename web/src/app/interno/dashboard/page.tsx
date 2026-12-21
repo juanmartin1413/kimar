@@ -7,7 +7,7 @@ import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { homePorRol } from '@/lib/permisos'
 import { formatPeso, formatFecha, today } from '@/lib/format'
-import { resumenVentas } from '@/lib/dashboardVentas'
+import { rangoPredeterminado, resumenVentas, type PeriodoVentas, type RangoVentas } from '@/lib/dashboardVentas'
 import { DollarSign, TrendingUp, TrendingDown, Calendar } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { calcularPorCobrar, calcularPorPagar } from '@/lib/saludFinanciera'
@@ -218,28 +218,64 @@ function ResumenTab() {
 }
 
 // ========== VENTAS TAB ==========
+function FiltroFechas({ desde, hasta, hoy, personalizado, aplicar }: RangoVentas & {
+  hoy: string
+  personalizado: boolean
+  aplicar: (rango?: RangoVentas) => void
+}) {
+  const [inicio, setInicio] = useState(desde)
+  const [fin, setFin] = useState(hasta)
+  const invertido = inicio && fin && inicio > fin
+
+  return (
+    <form className="flex flex-wrap items-end gap-3 text-sm" onSubmit={event => {
+      event.preventDefault()
+      if (!invertido) aplicar({ desde: inicio, hasta: fin })
+    }}>
+      <label className="grid gap-1">Desde
+        <input type="date" required value={inicio} max={hoy} onChange={e => setInicio(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2" />
+      </label>
+      <label className="grid gap-1">Hasta
+        <input type="date" required value={fin} max={hoy} onChange={e => setFin(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2" />
+      </label>
+      <button type="submit" disabled={!!invertido}
+        className="rounded-lg bg-[oklch(0.42_0.14_240)] px-4 py-2.5 font-semibold text-white disabled:opacity-50">Aplicar rango</button>
+      {personalizado && <button type="button" className="py-2.5 text-blue-800 underline"
+        onClick={() => aplicar()}>Restablecer fechas</button>}
+      {invertido && <p role="alert" className="w-full text-red-700">La fecha de inicio debe ser anterior o igual a la fecha final.</p>}
+    </form>
+  )
+}
+
 function VentasTab() {
   const { data } = useData()
-  const [periodo, setPeriodo] = useState<'diario' | 'semanal' | 'mensual'>('semanal')
-
+  const [periodo, setPeriodo] = useState<PeriodoVentas>('semanal')
+  const [personalizado, setPersonalizado] = useState<RangoVentas>()
+  const [dia, setDia] = useState<string>()
   const hoy = today()
-  const { chartData, totalPeriodo, cantVentas, ticketPromedio, porProducto } = useMemo(
-    () => resumenVentas(data.ventas, data.productos, periodo, hoy),
-    [data.ventas, data.productos, periodo, hoy],
+  const { desde, hasta } = personalizado ?? rangoPredeterminado(periodo, hoy)
+  const { chartData, totalPeriodo, totalDetalle, cantVentas, ticketPromedio, porProducto } = useMemo(
+    () => resumenVentas(data.ventas, data.productos, periodo, hoy, { desde, hasta }, dia),
+    [data.ventas, data.productos, periodo, hoy, desde, hasta, dia],
   )
-  const maxVal = Math.max(...chartData.map(d => d.total), 1)
+  const maxVal = chartData.reduce((max, d) => Math.max(max, d.total), 1)
+  const rango = `Del ${formatFecha(desde)} al ${formatFecha(hasta)}`
+  const detalle = dia ? formatFecha(dia) : rango
 
   return (
     <div className="space-y-6">
       {/* Filter */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Calendar className="w-4 h-4 text-[oklch(0.5_0.04_240)]" />
           <div className="flex rounded-lg border border-[oklch(0.88_0.02_240)] overflow-hidden text-xs font-semibold">
             {(['diario', 'semanal', 'mensual'] as const).map(p => (
               <button
                 key={p}
-                onClick={() => setPeriodo(p)}
+                aria-pressed={periodo === p}
+                onClick={() => { setPeriodo(p); setDia(undefined) }}
                 className={cn('px-3 py-1.5 transition-colors capitalize', periodo === p ? 'bg-[oklch(0.42_0.14_240)] text-white' : 'text-[oklch(0.5_0.04_240)] hover:bg-[oklch(0.95_0.01_240)]')}
               >
                 {p}
@@ -248,33 +284,48 @@ function VentasTab() {
           </div>
         </div>
         <div className="flex items-center gap-6 text-sm">
-          <span className="text-[oklch(0.5_0.04_240)]">Total periodo: <span className="font-bold text-[oklch(0.25_0.06_240)]">{formatPeso(totalPeriodo)}</span></span>
+          <span className="text-[oklch(0.5_0.04_240)]">Total del período: <span className="font-bold text-[oklch(0.25_0.06_240)]">{formatPeso(totalPeriodo)}</span></span>
         </div>
       </div>
 
-      {/* Bar chart */}
-      <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm p-6">
+      <FiltroFechas key={desde + hasta + String(!!personalizado)} desde={desde} hasta={hasta} hoy={hoy}
+        personalizado={!!personalizado} aplicar={rango => { setPersonalizado(rango); setDia(undefined) }} />
+
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <p className="mb-3 text-sm text-slate-600">{rango}{periodo === 'diario' && ' · Tocá una barra para ver el detalle del día.'}</p>
         <div className="overflow-x-auto">
-        <div className={cn('flex items-end gap-1 h-48', periodo === 'diario' ? 'min-w-[960px]' : 'min-w-[440px]')}>
-          {chartData.map((d, i) => (
-            <div key={i} className="flex-1 flex flex-col items-center justify-end h-full">
-              <div
-                className={cn('w-full rounded-t transition-all', d.total > 0 ? 'bg-[oklch(0.42_0.14_240)]' : 'bg-[oklch(0.92_0.02_240)]')}
-                style={{ height: `${Math.max((d.total / maxVal) * 100, 2)}%` }}
-                title={`${d.label}: ${formatPeso(d.total)}`}
-              />
-              <span className="text-[10px] text-[oklch(0.5_0.04_240)] mt-1 truncate w-full text-center">{d.label}</span>
-            </div>
-          ))}
-        </div>
+          <div className="flex h-48 items-end gap-1">
+            {chartData.map(d => {
+              const activo = dia === d.inicio
+              const titulo = `${formatFecha(d.inicio)} · ${formatPeso(d.total)}`
+              const barra = <>
+                <span className="flex w-full flex-1 items-end justify-center">
+                  <span className={cn('w-full max-w-20 rounded-t', activo ? 'bg-amber-600' : d.total > 0 ? 'bg-[oklch(0.42_0.14_240)]' : 'bg-slate-200')}
+                    style={{ height: `${Math.max((d.total / maxVal) * 100, 2)}%` }} />
+                </span>
+                <span className={cn('mt-1 text-xs', activo ? 'font-bold text-amber-900' : 'text-slate-600')}>{d.label}</span>
+              </>
+              return periodo === 'diario' ?
+                <button type="button" key={d.inicio} title={titulo} aria-label={titulo} aria-pressed={activo}
+                  onClick={() => setDia(activo ? undefined : d.inicio)}
+                  className="flex h-full min-w-9 flex-1 flex-col items-center rounded hover:bg-sky-50 focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-amber-50">
+                  {barra}
+                </button> :
+                <div key={d.inicio} title={titulo} className="flex h-full min-w-10 flex-1 flex-col items-center">{barra}</div>
+            })}
+          </div>
         </div>
       </div>
 
-      {/* KPIs */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 aria-live="polite" className="font-semibold">Detalle de ventas · {detalle}</h3>
+        {dia && <button type="button" className="text-sm font-semibold text-blue-800 underline"
+          onClick={() => setDia(undefined)}>Ver todo el período</button>}
+      </div>
       <div className="grid sm:grid-cols-3 gap-4">
         <div className="bg-[oklch(0.95_0.03_240)] rounded-xl p-4">
-          <p className="text-xs font-medium text-[oklch(0.5_0.04_240)]">Total vendido (periodo)</p>
-          <p className="text-xl font-bold text-[oklch(0.25_0.06_240)] tabular-nums">{formatPeso(totalPeriodo)}</p>
+          <p className="text-xs font-medium text-[oklch(0.5_0.04_240)]">Total vendido</p>
+          <p className="text-xl font-bold text-[oklch(0.25_0.06_240)] tabular-nums">{formatPeso(totalDetalle)}</p>
         </div>
         <div className="bg-[oklch(0.95_0.03_240)] rounded-xl p-4">
           <p className="text-xs font-medium text-[oklch(0.5_0.04_240)]">Ticket promedio</p>
@@ -287,7 +338,7 @@ function VentasTab() {
       </div>
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3 className="font-semibold">Kilos vendidos por producto</h3>
-        <p className="mb-3 text-sm text-slate-600">Del {formatFecha(chartData[0].inicio)} al {formatFecha(hoy)}</p>
+        <p className="mb-3 text-sm text-slate-600">{detalle}</p>
         {porProducto.length === 0 ? <p className="text-sm">Sin ventas en kilos en este período.</p> :
           <table className="w-full text-sm">
             <thead><tr className="text-slate-600"><th className="text-left">Producto</th><th className="text-right">Kg vendidos</th></tr></thead>

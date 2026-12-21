@@ -8,6 +8,41 @@ const venta = fechaCreacion => ({
   items: [{ productoId: 'a', cantidad: 1.25 }, { productoId: 'b', cantidad: 4 }],
 })
 
+test('Seleccionar un día limita el detalle y conserva el gráfico y el total del rango', () => {
+  const rango = { desde: '2026-12-18', hasta: '2026-12-20' }
+  const ventas = [venta('2026-12-17'), venta('2026-12-18'), venta('2026-12-20'),
+    { ...venta('2026-12-21T02:59:59Z'), total: 220 }, venta('2026-12-21T03:00:00Z')]
+  const consultar = dia => resumenVentas(ventas, productos, 'diario', '2026-12-21', rango, dia)
+  const r = consultar('2026-12-20')
+  assert.deepEqual(r.chartData, consultar().chartData)
+  assert.deepEqual(r.chartData.map(d => d.total), [100, 0, 300])
+  assert.equal(r.totalPeriodo, 400)
+  assert.equal(r.totalDetalle, 300)
+  assert.equal(r.cantVentas, 2)
+  assert.equal(r.ticketPromedio, 150)
+  assert.equal(r.porProducto[0].kg, 2.5)
+  const vacio = consultar('2026-12-19')
+  assert.equal(vacio.totalDetalle, 0)
+  assert.equal(vacio.ticketPromedio, 0)
+  assert.equal(vacio.cantVentas, 0)
+  assert.deepEqual(vacio.porProducto, [])
+  assert.equal(consultar().totalDetalle, 400)
+})
+
+test('El rango recorta las semanas y los meses incluso al cambiar de año', () => {
+  const rango = { desde: '2025-12-30', hasta: '2026-01-07' }
+  const ventas = ['2025-12-29', '2025-12-30', '2025-12-31', '2026-01-01', '2026-01-07', '2026-01-08'].map(venta)
+  for (const periodo of ['semanal', 'mensual']) {
+    const r = resumenVentas(ventas, productos, periodo, '2026-12-21', rango)
+    assert.deepEqual(r.chartData.map(d => d.inicio), ['2025-12-30', '2026-01-01'])
+    assert.deepEqual(r.chartData.map(d => d.total), [200, 200])
+    assert.equal(r.porProducto[0].kg, 5)
+    const unico = resumenVentas(ventas, productos, periodo, '2026-12-21', { ...rango, hasta: rango.desde })
+    assert.equal(unico.chartData.length, 1)
+    assert.equal(unico.totalDetalle, 100)
+  }
+})
+
 test('Diario usa la fecha argentina y cuenta cada venta una sola vez', () => {
   const r = resumenVentas([
     venta('2026-11-22T02:59:59Z'), venta('2026-11-22T03:00:00Z'),
