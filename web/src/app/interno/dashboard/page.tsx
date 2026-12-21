@@ -7,6 +7,7 @@ import { useData } from '@/contexts/DataContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { homePorRol } from '@/lib/permisos'
 import { formatPeso, formatFecha, today } from '@/lib/format'
+import { resumenVentas } from '@/lib/dashboardVentas'
 import { DollarSign, TrendingUp, TrendingDown, Calendar } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { calcularPorCobrar, calcularPorPagar } from '@/lib/saludFinanciera'
@@ -221,50 +222,12 @@ function VentasTab() {
   const { data } = useData()
   const [periodo, setPeriodo] = useState<'diario' | 'semanal' | 'mensual'>('semanal')
 
-  const chartData = useMemo(() => {
-    const now = new Date()
-    if (periodo === 'diario') {
-      // Last 30 days
-      const days: { label: string; total: number }[] = []
-      for (let i = 29; i >= 0; i--) {
-        const d = new Date(now)
-        d.setDate(d.getDate() - i)
-        const dateStr = d.toISOString().split('T')[0]
-        const total = data.ventas.filter(v => v.fechaCreacion === dateStr).reduce((s, v) => s + v.total - (v.creditoAplicado ?? 0), 0)
-        days.push({ label: `${d.getDate()}/${d.getMonth() + 1}`, total })
-      }
-      return days
-    } else if (periodo === 'semanal') {
-      // Last 12 weeks
-      const weeks: { label: string; total: number }[] = []
-      for (let i = 11; i >= 0; i--) {
-        const weekEnd = new Date(now)
-        weekEnd.setDate(weekEnd.getDate() - i * 7)
-        const weekStart = new Date(weekEnd)
-        weekStart.setDate(weekStart.getDate() - 6)
-        const startStr = weekStart.toISOString().split('T')[0]
-        const endStr = weekEnd.toISOString().split('T')[0]
-        const total = data.ventas.filter(v => v.fechaCreacion >= startStr && v.fechaCreacion <= endStr).reduce((s, v) => s + v.total - (v.creditoAplicado ?? 0), 0)
-        weeks.push({ label: `S${12 - i}`, total })
-      }
-      return weeks
-    } else {
-      // Last 12 months
-      const months: { label: string; total: number }[] = []
-      for (let i = 11; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-        const prefix = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-        const total = data.ventas.filter(v => v.fechaCreacion.startsWith(prefix)).reduce((s, v) => s + v.total - (v.creditoAplicado ?? 0), 0)
-        months.push({ label: `${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}`, total })
-      }
-      return months
-    }
-  }, [data.ventas, periodo])
-
+  const hoy = today()
+  const { chartData, totalPeriodo, cantVentas, ticketPromedio, porProducto } = useMemo(
+    () => resumenVentas(data.ventas, data.productos, periodo, hoy),
+    [data.ventas, data.productos, periodo, hoy],
+  )
   const maxVal = Math.max(...chartData.map(d => d.total), 1)
-  const totalPeriodo = chartData.reduce((s, d) => s + d.total, 0)
-  const cantVentas = data.ventas.length
-  const ticketPromedio = cantVentas > 0 ? totalPeriodo / chartData.filter(d => d.total > 0).length : 0
 
   return (
     <div className="space-y-6">
@@ -291,7 +254,8 @@ function VentasTab() {
 
       {/* Bar chart */}
       <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm p-6">
-        <div className="flex items-end gap-1 h-48">
+        <div className="overflow-x-auto">
+        <div className={cn('flex items-end gap-1 h-48', periodo === 'diario' ? 'min-w-[960px]' : 'min-w-[440px]')}>
           {chartData.map((d, i) => (
             <div key={i} className="flex-1 flex flex-col items-center justify-end h-full">
               <div
@@ -302,6 +266,7 @@ function VentasTab() {
               <span className="text-[10px] text-[oklch(0.5_0.04_240)] mt-1 truncate w-full text-center">{d.label}</span>
             </div>
           ))}
+        </div>
         </div>
       </div>
 
@@ -320,6 +285,18 @@ function VentasTab() {
           <p className="text-xl font-bold text-[oklch(0.25_0.06_240)]">{cantVentas}</p>
         </div>
       </div>
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 className="font-semibold">Kilos vendidos por producto</h3>
+        <p className="mb-3 text-sm text-slate-600">Del {formatFecha(chartData[0].inicio)} al {formatFecha(hoy)}</p>
+        {porProducto.length === 0 ? <p className="text-sm">Sin ventas en kilos en este período.</p> :
+          <table className="w-full text-sm">
+            <thead><tr className="text-slate-600"><th className="text-left">Producto</th><th className="text-right">Kg vendidos</th></tr></thead>
+            <tbody>{porProducto.map(p => <tr key={p.id} className="border-t border-slate-100">
+              <td className="py-2">{p.nombre}</td>
+              <td className="text-right tabular-nums">{p.kg.toLocaleString('es-AR')}</td>
+            </tr>)}</tbody>
+          </table>}
+      </section>
     </div>
   )
 }
@@ -431,7 +408,7 @@ function VendedoresTab() {
   const now = new Date()
   const startOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
 
-  const vendedorStats = data.vendedores.filter(v => v.activo).map(vendedor => {
+  const vendedorStats = data.vendedores.filter(v => v.activo && v.habilitadoParaVenta).map(vendedor => {
     const deuda = data.cobranzas
       .filter(c => c.estado==='pendiente' && (data.ventas.find(v=>v.id===c.ventaId)?.vendedorId ?? data.clientes.find(x=>x.id===c.clienteId)?.vendedorId) === vendedor.id)
       .reduce((s,c) => s+c.monto,0)

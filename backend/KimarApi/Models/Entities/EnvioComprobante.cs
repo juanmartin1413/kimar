@@ -16,4 +16,5 @@ public class EnvioComprobante
     public DateTime? Procesado { get; set; }
     public Guid? UsuarioId { get; set; }
     public Guid? CopiaDe { get; set; }
+    public bool OmitirCbu { get; set; }
 }

@@ -84,6 +84,39 @@ public class EnviosComprobantesTests
     }
 
     [TestMethod]
+    public async Task ConservaEnvioPendienteYPermiteOmitirCbuEnUnaCopia()
+    {
+        await using var f = await Fixture.Create();
+        f.Venta.NroRemito = "0001-00002858";
+        var c = await Preparar(f, "cliente@example.invalid");
+        c.CuitEmisor = "30719717485";
+        await f.Db.SaveChangesAsync();
+        var pendiente = await f.Db.EnviosComprobantes.SingleAsync();
+        var pdf = await File.ReadAllBytesAsync(Path.Combine(f.Config.StorageRoot, c.RutaPdf!));
+        var migrator = f.Db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261219180000_ImportarCuentasExcel");
+        await migrator.MigrateAsync();
+        f.Db.ChangeTracker.Clear();
+        var fake = new Correo { Aceptar = true };
+        var service = new EnviosComprobantes(f.Db, f.Config, fake, new Reloj(), NullLogger<EnviosComprobantes>.Instance);
+        await service.ProcesarAsync(c.Id, default);
+        Assert.AreEqual(3, fake.Mensajes.Single().Adjuntos.Count);
+        var copia = new SolicitarEnvio(Guid.NewGuid(), pendiente.Email!, pendiente.Id, IncluirCbu: false);
+        await service.SolicitarAsync(c.Id, copia, f.User, default);
+        f.Db.ChangeTracker.Clear();
+        await service.ProcesarAsync(c.Id, default);
+        var mensaje = fake.Mensajes.Last();
+        Assert.AreEqual(2, mensaje.Adjuntos.Count);
+        CollectionAssert.AreEqual(pdf, mensaje.Adjuntos[0].Contenido);
+        Assert.AreEqual("Remito-0001-00002858.pdf", mensaje.Adjuntos[1].Nombre);
+        Assert.IsFalse(mensaje.Html.Contains("transferencia"));
+        Assert.IsFalse(mensaje.Html.Contains("datos bancarios"));
+        await service.SolicitarAsync(c.Id, new(Guid.NewGuid(), pendiente.Email!, copia.SolicitudId), f.User, default);
+        await service.ProcesarAsync(c.Id, default);
+        Assert.AreEqual(3, fake.Mensajes.Last().Adjuntos.Count);
+    }
+
+    [TestMethod]
     public async Task AdjuntaDatosBancariosYEnviaUnaSolaCopiaPorDireccion()
     {
         await using var f = await Fixture.Create();

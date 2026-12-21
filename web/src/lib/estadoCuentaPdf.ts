@@ -22,48 +22,60 @@ function conceptoVenta(venta: Venta): string {
   return resto > 0 ? `${primero.descripcion} y ${resto} más` : primero.descripcion
 }
 
-function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: string, saldoAFavor = 0, pendienteRecepcion = 0, externas: Externa[] = []): string {
+export interface EstadoCuenta {
+  cliente: Cliente
+  ventas: Venta[]
+  saldoAFavor?: number
+  pendienteRecepcion?: number
+  externas?: Externa[]
+}
+
+export function prepararEstadoCuenta({ cliente, ventas, saldoAFavor = 0, pendienteRecepcion = 0, externas = [] }: EstadoCuenta) {
   const direccion = direccionCliente(cliente)
   const pendientes = externas.filter(d=>d.saldo>0)
   const fechas = ventas.map(v => proximoVencimiento(v)).concat(pendientes.map(d=>d.datos.vencimiento)).filter((f): f is string => !!f).sort()
   const proximoVence = fechas[0]
   const saldoTotal = pendientes.reduce((s,d)=>s+d.saldo,0) + ventas.reduce((s, v) => s + saldoVenta(v), 0)
 
-  const escapar = (s:string) => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-  const rows = pendientes.map(d=>{
-    const x=d.datos
-    const columnas=[formatFecha(x.fechaOperacion),x.items.map(i=>i.cantidad+' '+i.unidad+' '+i.descripcion).join(', ') || 'Deuda',x.remito||'—',d.nroFactura||'—',formatPeso(d.saldo),formatFecha(x.vencimiento),d.saldo<x.total?'Parcial':'Pendiente']
-    return '<tr>'+columnas.map(s=>'<td style="padding:8px 14px;font-size:11px">'+escapar(s)+'</td>').join('')+'</tr>'
-  }).join('') + ventas
-    .map((v, i) => {
-      const vence = proximoVencimiento(v)
-      const estadoLabel = v.estado === 'cobrado_parcial' ? 'Parcial' : 'Pendiente'
-      const bg = i % 2 === 0 ? '#ffffff' : brandPdf.rowAlt
-      const cell = (content: string, extra = '') =>
-        `<td style="padding:8px 14px;background:${bg};font-family:${brandPdf.fontBody};font-size:11px;color:${brandPdf.carbon};${extra}">${content}</td>`
-      return `
-    <tr>
-      ${cell(formatFecha(v.fechaEntrega))}
-      ${cell(conceptoVenta(v))}
-      ${cell(v.nroRemito ?? '—', 'text-align:center')}
-      ${cell(v.nroFactura ?? '—', 'text-align:center')}
-      ${cell(formatPeso(saldoVenta(v)), 'text-align:right;font-weight:700')}
-      ${cell(vence ? formatFecha(vence) : '—', 'text-align:center')}
-      ${cell(estadoLabel, 'text-align:center;color:#b91c1c;font-weight:700')}
-    </tr>`
-    })
-    .join('')
+  const filas = pendientes.map(({ datos, saldo, nroFactura }) => [
+    formatFecha(datos.fechaOperacion),
+    datos.items.map(i => `${i.cantidad} ${i.unidad} ${i.descripcion}`).join(', ') || 'Deuda',
+    datos.remito || '—', nroFactura || '—', formatPeso(saldo), formatFecha(datos.vencimiento),
+    saldo < datos.total ? 'Parcial' : 'Pendiente',
+  ])
+  for (const v of ventas) {
+    const vence = proximoVencimiento(v)
+    filas.push([formatFecha(v.fechaEntrega), conceptoVenta(v), v.nroRemito || '—', v.nroFactura || '—',
+      formatPeso(saldoVenta(v)), vence ? formatFecha(vence) : '—', v.estado === 'cobrado_parcial' ? 'Parcial' : 'Pendiente'])
+  }
+  return { cliente, direccion, filas, proximoVence, saldoTotal, saldoAFavor, pendienteRecepcion, fecha: today() }
+}
 
+function escapar(s: string) {
+  return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+export function buildEstadoCuentaHTML(estado: EstadoCuenta) {
+  const { cliente, direccion, filas, proximoVence, saldoTotal, saldoAFavor, pendienteRecepcion, fecha } = prepararEstadoCuenta(estado)
+  const rows = filas.map((fila, i) =>
+    `<tr style="background:${i % 2 ? brandPdf.rowAlt : '#fff'}">${fila.map(s => '<td>' + escapar(s) + '</td>').join('')}</tr>`
+  ).join('')
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <title>Kimar - Estado de Cuenta - ${cliente.nombre}</title>
+  <title>Kimar - Estado de Cuenta - ${escapar(cliente.nombre)}</title>
   <style>
     *{margin:0;padding:0;box-sizing:border-box}
     @page{size:A4 portrait;margin:0}
     body{width:210mm;min-height:297mm;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;flex-direction:column}
-    table{width:100%;border-collapse:collapse}
+    table{width:100%;border-collapse:collapse;table-layout:fixed;font:11px ${brandPdf.fontBody}}
+    td,th{padding:8px 4px;text-align:center;overflow-wrap:anywhere}
+    th{background:${brandPdf.gold};color:${brandPdf.navy};font-size:10px}
+    td:nth-child(2),th:nth-child(2){width:26%;text-align:left}
+    td:nth-child(5),th:nth-child(5){width:16%;text-align:right;font-weight:bold}
+    td:last-child{color:#b91c1c;font-weight:bold}
+    tr{break-inside:avoid}
   </style>
 </head>
 <body>
@@ -71,7 +83,7 @@ function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: strin
   <!-- Header -->
   <div style="background:#fff;padding:24px 32px 14px;display:flex;align-items:center;gap:24px">
     <div style="width:64px;height:64px;border-radius:50%;overflow:hidden;flex-shrink:0;border:2px solid ${brandPdf.gold}">
-      <img src="${logoUrl}" style="width:100%;height:100%;object-fit:cover" />
+      <img src="/logoLangoBackground.png" style="width:100%;height:100%;object-fit:cover" />
     </div>
     <div style="flex:1">
       <div style="font-size:26px;font-weight:700;letter-spacing:8px;color:${brandPdf.navy};font-family:${brandPdf.fontHeading}">KIMAR</div>
@@ -79,7 +91,7 @@ function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: strin
     </div>
     <div style="text-align:right;font-family:${brandPdf.fontBody}">
       <div style="font-size:16px;font-weight:700;color:${brandPdf.navy};letter-spacing:2px">ESTADO DE CUENTA</div>
-      <div style="font-size:11px;color:#666;margin-top:2px">${formatFecha(today())}</div>
+      <div style="font-size:11px;color:#666;margin-top:2px">${formatFecha(fecha)}</div>
     </div>
   </div>
 
@@ -89,35 +101,24 @@ function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: strin
   <!-- Cliente -->
   <div style="margin:20px 24px 0;border:1px solid ${brandPdf.light};border-radius:8px;padding:14px 20px;font-family:${brandPdf.fontBody}">
     <div style="font-size:9px;letter-spacing:1px;color:${brandPdf.sea};font-weight:700;margin-bottom:4px">CLIENTE</div>
-    <div style="font-size:14px;font-weight:700;color:${brandPdf.navy}">${cliente.nombre}</div>
-    ${direccion ? `<div style="font-size:11px;color:#555;margin-top:2px">${direccion}</div>` : ''}
+    <div style="font-size:14px;font-weight:700;color:${brandPdf.navy}">${escapar(cliente.nombre)}</div>
+    ${direccion ? `<div style="font-size:11px;color:#555;margin-top:2px">${escapar(direccion)}</div>` : ''}
     <div style="display:flex;gap:24px;margin-top:6px;font-size:11px;color:#555">
-      ${cliente.telefono1 ? `<span>Tel: ${cliente.telefono1}</span>` : ''}
-      ${cliente.cuit ? `<span>CUIT: ${cliente.cuit}</span>` : ''}
+      ${cliente.telefono1 ? `<span>Tel: ${escapar(cliente.telefono1)}</span>` : ''}
+      ${cliente.cuit ? `<span>CUIT: ${escapar(cliente.cuit)}</span>` : ''}
     </div>
   </div>
 
-  <!-- Table header -->
-  <div style="margin:20px 24px 0;display:flex;align-items:center;background:${brandPdf.gold};padding:8px 14px;border-radius:6px 6px 0 0">
-    <div style="flex:1;color:${brandPdf.navy};font-weight:700;font-size:10px;letter-spacing:1px;font-family:${brandPdf.fontBody}">FECHA</div>
-    <div style="flex:2;color:${brandPdf.navy};font-weight:700;font-size:10px;letter-spacing:1px;font-family:${brandPdf.fontBody}">CONCEPTO</div>
-    <div style="flex:1;color:${brandPdf.navy};font-weight:700;font-size:10px;letter-spacing:1px;font-family:${brandPdf.fontBody};text-align:center">REMITO</div>
-    <div style="flex:1;color:${brandPdf.navy};font-weight:700;font-size:10px;letter-spacing:1px;font-family:${brandPdf.fontBody};text-align:center">FACTURA</div>
-    <div style="flex:1;color:${brandPdf.navy};font-weight:700;font-size:10px;letter-spacing:1px;font-family:${brandPdf.fontBody};text-align:right">TOTAL</div>
-    <div style="flex:1;color:${brandPdf.navy};font-weight:700;font-size:10px;letter-spacing:1px;font-family:${brandPdf.fontBody};text-align:center">VENCE</div>
-    <div style="flex:1;color:${brandPdf.navy};font-weight:700;font-size:10px;letter-spacing:1px;font-family:${brandPdf.fontBody};text-align:center">ESTADO</div>
-  </div>
-
-  <!-- Items -->
-  <div style="margin:0 24px;border:1px solid ${brandPdf.light};border-top:none">
-    <table><tbody>${rows}</tbody></table>
+  <div style="margin:20px 24px 0;border:1px solid ${brandPdf.light}">
+    <table><thead><tr><th>FECHA</th><th>CONCEPTO</th><th>REMITO</th><th>FACTURA</th><th>TOTAL</th><th>VENCE</th><th>ESTADO</th></tr></thead>
+      <tbody>${rows}</tbody></table>
   </div>
 
   <!-- Resumen -->
   <div style="margin:20px 24px 0;border:1px solid ${brandPdf.light};border-radius:8px;overflow:hidden;font-family:${brandPdf.fontBody}">
     <div style="background:${brandPdf.navy};color:#fff;font-size:11px;font-weight:700;letter-spacing:1px;padding:8px 16px">RESUMEN DE CUENTA</div>
     <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:12px;border-bottom:1px solid ${brandPdf.light}">
-      <span style="color:#555">Operaciones pendientes</span><span style="font-weight:700;color:${brandPdf.navy}">${ventas.length+pendientes.length}</span>
+      <span style="color:#555">Operaciones pendientes</span><span style="font-weight:700;color:${brandPdf.navy}">${filas.length}</span>
     </div>
     <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:12px;border-bottom:1px solid ${brandPdf.light}">
       <span style="color:#555">Próximo vencimiento</span><span style="font-weight:700;color:#b91c1c">${proximoVence ? formatFecha(proximoVence) : '—'}</span>
@@ -143,18 +144,14 @@ function buildEstadoCuentaHTML(cliente: Cliente, ventas: Venta[], logoUrl: strin
     </div>
   </div>
 
-  <script>
-    window.onload = function() { setTimeout(function(){ window.print(); }, 500); };
-  </script>
 </body>
 </html>`
 }
 
-export function downloadEstadoCuenta(cliente: Cliente, ventas: Venta[], saldoAFavor = 0, pendienteRecepcion = 0, externas: Externa[] = []): void {
-  const logoUrl = `${window.location.origin}/logoLangoBackground.png`
-  const html = buildEstadoCuentaHTML(cliente, ventas, logoUrl, saldoAFavor, pendienteRecepcion, externas)
+export function verEstadoCuenta(estado: EstadoCuenta) {
   const win = window.open('', '_blank')
-  if (!win) return
-  win.document.write(html)
+  if (!win) throw new Error('Permití las ventanas emergentes para ver el estado de cuenta.')
+  win.opener = null
+  win.document.write(buildEstadoCuentaHTML(estado))
   win.document.close()
 }

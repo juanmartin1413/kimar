@@ -3,7 +3,7 @@
 import { useApiQuery } from './QueryState'
 import { useData } from '@/contexts/DataContext'
 import { formatPesoFiscal as formatPeso } from '@/lib/format'
-import { downloadEstadoCuenta } from '@/lib/estadoCuentaPdf'
+import { AccionesEstadoCuenta } from './AccionesEstadoCuenta'
 import { ventasConSaldo } from '@/lib/cuentaCorriente'
 import { Externa, externasUrl } from '@/lib/deudas'
 import { Venta } from '@/lib/types'
@@ -26,11 +26,13 @@ export function EstadoCuentaCliente({ clienteId }: { clienteId: string }) {
   const error = query.error
   if (!clienteId) return null
   return <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-    {error ? <p role="alert">{error} <button type="button" className="underline" onClick={() => query.retry()}>Reintentar</button></p> : <div className="flex justify-between gap-3">
+    {error ? <p role="alert">{error} <button type="button" className="underline" onClick={() => query.retry()}>Reintentar</button></p> : <div className="flex flex-wrap items-center justify-between gap-3">
       <p>Estado de cuenta: <strong>{resumen.error ? 'No se pudo consultar el saldo a favor' : cuenta && !resumen.loading ? formatPeso(cuenta.saldo - (extra?.saldoAFavor || 0)) : 'Consultando…'}</strong></p>
-      <button type="button" disabled={!externas.data || !!externas.error || resumen.loading || !!resumen.error || !cuenta || !cliente || ventasQuery.loading || !!ventasQuery.error || !ventasQuery.data} className="underline disabled:opacity-50" onClick={() => {
-        if (cliente && ventasQuery.data) downloadEstadoCuenta(cliente, ventasConSaldo(ventasQuery.data, clienteId), extra?.saldoAFavor || 0, extra?.pendienteRecepcion || 0, externas.data)
-      }}>Descargar detalle</button>
+      <AccionesEstadoCuenta estado={externas.data && !externas.loading && !externas.error && !resumen.loading && !resumen.error &&
+        cuenta && cliente && !ventasQuery.loading && !ventasQuery.error && ventasQuery.data ? {
+          cliente, ventas: ventasConSaldo(ventasQuery.data, clienteId), saldoAFavor: extra?.saldoAFavor,
+          pendienteRecepcion: extra?.pendienteRecepcion, externas: externas.data,
+        } : undefined} />
     </div>}
     {extra && <p>Saldo a favor disponible: {formatPeso(extra.saldoAFavor)}. {extra.pendienteRecepcion > 0 && <>Hay pagos recibidos pendientes de confirmación: {formatPeso(extra.pendienteRecepcion)}.</>}</p>}
     {externas.error && <button type="button" onClick={externas.retry}>Reintentar consulta de deudas</button>}

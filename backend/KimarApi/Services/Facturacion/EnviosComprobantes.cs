@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KimarApi.Services.Facturacion;
 
-public record SolicitarEnvio(Guid SolicitudId, string Email, Guid? Confirmado);
+public record SolicitarEnvio(Guid SolicitudId, string Email, Guid? Confirmado, bool IncluirCbu = true);
 public class EnvioOcupado(string message) : Exception(message);
 
 public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoFiscal correo, TimeProvider reloj,
@@ -25,12 +25,13 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
     {
         var cliente = await db.ComprobantesFiscales.Where(c => c.Id == id).Select(c => new {
             PdfDisponible = c.Estado == "autorizado" && c.RutaPdf != null,
+            PermiteCbu = c.Tipo == 1 && c.CuitEmisor == "30719717485",
             Email = db.Clientes.Where(x => x.Id == (c.VentaId != null ? c.Venta!.ClienteId : c.ClienteId)).Select(x => x.Email).FirstOrDefault()
         }).SingleOrDefaultAsync(ct);
         if (cliente == null) return null;
         var historial = await Historial(id).OrderByDescending(e => e.Procesado ?? e.Programado).ThenByDescending(e => e.Id)
             .Select(e => new { e.Id, e.Email, e.Estado, e.IntentoAutomatico, e.Programado, e.Procesado }).ToListAsync(ct);
-        return new { cliente.Email, cliente.PdfDisponible, historial };
+        return new { cliente.Email, cliente.PdfDisponible, cliente.PermiteCbu, historial };
     }
 
     public async Task SolicitarAsync(Guid id, SolicitarEnvio req, Guid usuario, CancellationToken ct)
@@ -46,7 +47,8 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
         var anterior = await db.EnviosComprobantes.FindAsync([req.SolicitudId], ct);
         if (anterior != null)
         {
-            if (anterior.ComprobanteFiscalId == id && anterior.Email == email && anterior.UsuarioId == usuario) return;
+            if (anterior.ComprobanteFiscalId == id && anterior.Email == email && anterior.UsuarioId == usuario
+                && anterior.OmitirCbu == !req.IncluirCbu) return;
             throw new EnvioOcupado("La solicitud de envío ya fue utilizada.");
         }
         var ultimo = await Historial(id).Where(e => e.Estado == "enviado" || e.Estado == "sin_confirmar")
@@ -55,7 +57,7 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
         if (await Historial(id).AnyAsync(e => e.Estado == "pendiente" && e.IntentoAutomatico == null, ct))
             throw new EnvioOcupado("Ya hay un envío manual pendiente.");
         db.EnviosComprobantes.Add(new() { Id = req.SolicitudId, ComprobanteFiscalId = id, Email = email,
-            Programado = Ahora, UsuarioId = usuario, CopiaDe = ultimo?.Id });
+            Programado = Ahora, UsuarioId = usuario, CopiaDe = ultimo?.Id, OmitirCbu = !req.IncluirCbu });
         await db.SaveChangesAsync(ct);
     }
 
@@ -162,7 +164,7 @@ public class EnviosComprobantes(KimarDbContext db, FiscalConfig fiscal, ICorreoF
             }
         }
         string transferencia = "";
-        if (c.Tipo == 1 && c.CuitEmisor == "30719717485")
+        if (!envio.OmitirCbu && c.Tipo == 1 && c.CuitEmisor == "30719717485")
         {
             adjuntos.Add(DatosBancarios.Value);
             transferencia = "<p>Para abonar por transferencia, le adjuntamos nuestros nuevos datos bancarios.</p>";

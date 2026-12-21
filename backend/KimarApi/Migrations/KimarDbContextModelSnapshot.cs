@@ -907,6 +907,9 @@ namespace KimarApi.Migrations
                     b.Property<int?>("IntentoAutomatico")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("OmitirCbu")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("Procesado")
                         .HasColumnType("timestamp with time zone");
 

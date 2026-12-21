@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { PdfButton } from '@/components/interno/PdfButton'
+import { AccionesEstadoCuenta } from '@/components/interno/AccionesEstadoCuenta'
 
 import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -10,7 +10,6 @@ import { useData } from '@/contexts/DataContext'
 import { Cliente, Venta } from '@/lib/types'
 import { formatPesoFiscal as formatPeso, formatFecha } from '@/lib/format'
 import { saldoVenta, saldoCliente, ventasConSaldo } from '@/lib/cuentaCorriente'
-import { downloadEstadoCuenta } from '@/lib/estadoCuentaPdf'
 import { cn } from '@/lib/utils'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 
@@ -92,25 +91,19 @@ function ClienteCard({ cliente, ventas, externas, vendedorNombre, saldoAFavor, p
     <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm overflow-hidden">
       <div className="p-3 text-sm">Saldo a favor disponible: {formatPeso(saldoAFavor)}{pendienteRecepcion > 0 && <p className="text-amber-800">Hay pagos recibidos pendientes de confirmación: {formatPeso(pendienteRecepcion)}. <Link className="underline" href="/interno/recepcion-pagos">Ver recepciones permitidas</Link></p>}</div>
       {/* Cliente header */}
-      <div className="bg-[oklch(0.18_0.06_240)] text-white px-6 py-4 flex items-center justify-between gap-4">
+      <div className="bg-[oklch(0.18_0.06_240)] text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-bold text-lg">{cliente.nombre}</h2>{canManageData && <Link className="text-sm underline" href={'/interno/trazabilidad?clienteId=' + cliente.id}>Ver trazabilidad</Link>}
           <p className="text-xs text-[oklch(0.75_0.08_240)]">Vendedor: {vendedorNombre}</p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div className="text-right">
             <p className="text-xs text-[oklch(0.75_0.08_240)]">Saldo pendiente</p>
             <p className="font-bold text-xl tabular-nums">
               {formatPeso(saldo)}
             </p>
           </div>
-          <PdfButton onClick={() => downloadEstadoCuenta(cliente, ventas, saldoAFavor, pendienteRecepcion, externas)}
-            disabled={saldo === 0}
-            title={saldo > 0 ? 'Descargar estado de cuenta' : 'Sin saldo pendiente'}
-          >
-
-            Estado de cuenta PDF
-          </PdfButton>
+          <AccionesEstadoCuenta estado={{ cliente, ventas, saldoAFavor, pendienteRecepcion, externas }} />
         </div>
       </div>
 

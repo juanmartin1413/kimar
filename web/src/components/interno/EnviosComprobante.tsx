@@ -82,12 +82,13 @@ export function EstadoCorreo({ resumen }: { resumen?: ResumenEnvio }) {
   </div>
 }
 
-interface DatosCorreo { email?: string; pdfDisponible: boolean; historial: Envio[] }
+interface DatosCorreo { email?: string; pdfDisponible: boolean; permiteCbu: boolean; historial: Envio[] }
 
 function FormularioCorreo({ c, datos, cerrar, enviado }: { c: ComprobanteFiscal; datos: DatosCorreo; cerrar: () => void; enviado: () => void }) {
   const [previo] = useState(() => datos.historial.find(e => ['enviado', 'sin_confirmar'].includes(e.estado)))
   const [confirmado, confirmar] = useState(!previo)
   const [email, setEmail] = useState(datos.email || '')
+  const [incluirCbu, setIncluirCbu] = useState(true)
   const [solicitud] = useState(() => crypto.randomUUID())
   const [ocupado, setOcupado] = useState(false)
   const enviando = useRef(false)
@@ -101,7 +102,7 @@ function FormularioCorreo({ c, datos, cerrar, enviado }: { c: ComprobanteFiscal;
     setOcupado(true)
     setError('')
     try {
-      await api.post('/api/facturacion/' + c.id + '/envios', { solicitudId: solicitud, email: email.trim(), confirmado: previo?.id })
+      await api.post('/api/facturacion/' + c.id + '/envios', { solicitudId: solicitud, email: email.trim(), confirmado: previo?.id, incluirCbu })
       enviado()
     } catch (e) {
       const failure = e as Error & { status?: number }
@@ -121,7 +122,7 @@ function FormularioCorreo({ c, datos, cerrar, enviado }: { c: ComprobanteFiscal;
         : `El envío a ${previo.email} quedó sin confirmar. ¿Revisaste Enviados y querés enviar otra copia?`}</p>
       <div className="flex flex-wrap gap-2"><button type="button" className={primario} onClick={() => confirmar(true)}>Sí, enviar otra copia</button>
         <button type="button" className={secundario} onClick={cerrar}>Cancelar</button></div>
-    </div> : <form onSubmit={enviar} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+    </div> : <form onSubmit={enviar} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
       <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800">Destinatarios
         <span className="block text-xs font-normal text-slate-600">Para enviar a varias personas, separá los correos con comas. Todos verán las direcciones.</span>
         <input type="email" multiple required autoFocus value={email} disabled={ocupado} placeholder="compras@empresa.com, pagos@empresa.com"
@@ -130,6 +131,11 @@ function FormularioCorreo({ c, datos, cerrar, enviado }: { c: ComprobanteFiscal;
       </label>
       <div className="flex gap-2"><button type="submit" className={primario + ' min-h-11 flex-1'} disabled={ocupado}><Send size={16} aria-hidden="true" />{ocupado ? 'Enviando…' : 'Enviar'}</button>
         <button type="button" className={secundario + ' min-h-11'} disabled={ocupado} onClick={cerrar}>Cancelar</button></div>
+      {datos.permiteCbu && <label className="flex w-full items-center gap-2 text-sm font-medium text-slate-800">
+        <input type="checkbox" className="size-4 accent-blue-700" checked={incluirCbu} disabled={ocupado}
+          onChange={e => setIncluirCbu(e.target.checked)} />
+        Adjuntar constancia de CBU
+      </label>}
     </form>}
     {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
   </div>
