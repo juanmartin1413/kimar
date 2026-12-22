@@ -1,4 +1,5 @@
 'use client'
+import { CorreccionPago, ArchivosRecepcion } from './CorreccionPago'
 import { useParams } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { PagoCliente, dinero } from '@/lib/cobranzas'
@@ -20,7 +21,9 @@ export default function PagoDetailPage() {
             <td className="p-3">{i.clienteNombre} <DocumentosVenta nroRemito={i.nroRemito} nroFactura={i.nroFactura} /></td>
             <td className="p-3 text-right font-medium whitespace-nowrap">{dinero(i.monto)}</td>
           </tr>)}</tbody>
-        </table></div><AdjuntosPago key={detalle.id} pagoId={detalle.id} /></>}
+        </table></div><CorreccionPago key={detalle.id} pago={detalle} actualizar={query.retry} />
+        {detalle.recepcionId && <ArchivosRecepcion id={detalle.recepcionId}/>}
+        <AdjuntosPago soloLectura={!!detalle.anuladoEn} key={detalle.id} pagoId={detalle.id} /></>}
 
   </QueryState></WorkPage>
 }

@@ -7,12 +7,15 @@ export interface DeudaPago {
   ventaId?: string
   nroRemito?: string
   nroFactura?: string
+  fechaOperacion: string
+  sinEntregar?: boolean
   vencimiento: string
   saldo: number
   aplicar: number
 }
 export interface PreviewPago { version: string; deudas: DeudaPago[] }
 export interface ConfirmarPagoPayload {
+  coincidencias?: string[]
   operacionId: string
   grupoId?: string
   clienteId: string
@@ -24,6 +27,10 @@ export interface ConfirmarPagoPayload {
   imputaciones: { cobranzaId: string; monto: number }[]
 }
 export interface PagoCliente {
+  anuladoEn?: string
+  recepcionId?: string
+  duplicadoConfirmado?: boolean
+  correcciones?: { creado: string; anulacion: boolean; motivo: string; usuario: string }[]
   id: string
   grupoId?: string
   clienteId: string

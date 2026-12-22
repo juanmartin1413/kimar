@@ -7,6 +7,14 @@ namespace KimarApi.Services;
 
 public static class Cuentas
 {
+    public static IQueryable<PagoCliente> Coincidencias(KimarDbContext db, Guid? cliente, Guid? grupo, decimal monto, DateOnly fecha, string medio)
+    {
+        var desde = fecha.AddDays(-7);
+        var hasta = fecha.AddDays(7);
+        return db.PagosCliente.Where(p => p.AnuladoEn == null && p.ClienteId == (grupo == null ? cliente : null)
+            && p.GrupoId == grupo && p.Monto == monto && p.FormaPago == medio && p.Fecha >= desde && p.Fecha <= hasta);
+    }
+
     public static async Task<List<Cobranza>> Deudas(KimarDbContext db, Guid? cliente, Guid? grupo)
     {
         var q = db.Cobranzas.Include(c => c.Cliente).Include(c => c.FacturaLibre)

@@ -7,7 +7,7 @@ import { Adjunto } from '@/lib/types'
 import { ComprobantesPagoSelector } from './ComprobantesPagoSelector'
 import { FileText, Trash2 } from 'lucide-react'
 
-export function AdjuntosPago({ pagoId, anulacion = false }: { pagoId: string; anulacion?: boolean }) {
+export function AdjuntosPago({ pagoId, anulacion = false, soloLectura = false }: { pagoId: string; soloLectura?: boolean; anulacion?: boolean }) {
   const { getAdjuntoContenido, subirAdjunto, eliminarAdjunto } = useData()
   const [error, setError] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -49,13 +49,13 @@ export function AdjuntosPago({ pagoId, anulacion = false }: { pagoId: string; an
     {lista.map(a => <div key={a.id} className="flex items-center gap-3 rounded-lg border bg-white p-3">
       <FileText className="h-5 w-5 shrink-0 text-blue-700" aria-hidden="true" />
       <button type="button" className="min-w-0 flex-1 break-all text-left underline text-blue-700" onClick={() => descargar(a)}>{a.nombre}</button>
-      {!anulacion && <button type="button" disabled={busy} aria-label={`Eliminar ${a.nombre}`} onClick={() => eliminar(a)} className="inline-flex items-center gap-1 rounded-lg p-2 text-red-700 hover:bg-red-50 disabled:opacity-50">
+      {!soloLectura && !anulacion && <button type="button" disabled={busy} aria-label={`Eliminar ${a.nombre}`} onClick={() => eliminar(a)} className="inline-flex items-center gap-1 rounded-lg p-2 text-red-700 hover:bg-red-50 disabled:opacity-50">
         <Trash2 className="h-4 w-4" aria-hidden="true" />Eliminar
       </button>}
     </div>)}
     <QueryState loading={query.loading} error={query.error} retry={query.retry} />
     {!query.loading && !query.error && !lista.length && <p className="text-gray-500">Sin comprobantes adjuntos.</p>}
-    <ComprobantesPagoSelector files={files} onChange={setFiles} disabled={busy} buttonLabel="Añadir un comprobante" />
+    {!soloLectura && <ComprobantesPagoSelector files={files} onChange={setFiles} disabled={busy} buttonLabel="Añadir un comprobante" />}
     {files.length > 0 && <button type="button" disabled={busy} onClick={subir} className="rounded-lg bg-blue-800 px-4 py-2 font-semibold text-white disabled:opacity-50">
       {busy ? 'Subiendo…' : 'Guardar comprobantes'}
     </button>}

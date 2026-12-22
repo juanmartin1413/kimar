@@ -841,6 +841,49 @@ namespace KimarApi.Migrations
                         });
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.CorreccionPago", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Antes")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Anulacion")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("Creado")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Despues")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Huella")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("PagoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PagoId");
+
+                    b.ToTable("CorreccionesPago");
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.CuotaProv", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1351,8 +1394,14 @@ namespace KimarApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AnuladoEn")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("ClienteId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("DuplicadoConfirmado")
+                        .HasColumnType("boolean");
 
                     b.Property<DateOnly>("Fecha")
                         .HasColumnType("date");
@@ -2276,6 +2325,15 @@ namespace KimarApi.Migrations
                     b.Navigation("Proveedor");
                 });
 
+            modelBuilder.Entity("KimarApi.Models.Entities.CorreccionPago", b =>
+                {
+                    b.HasOne("KimarApi.Models.Entities.PagoCliente", null)
+                        .WithMany("Correcciones")
+                        .HasForeignKey("PagoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("KimarApi.Models.Entities.CuotaProv", b =>
                 {
                     b.HasOne("KimarApi.Models.Entities.CompromisoProv", "Compromiso")
@@ -2775,6 +2833,8 @@ namespace KimarApi.Migrations
 
             modelBuilder.Entity("KimarApi.Models.Entities.PagoCliente", b =>
                 {
+                    b.Navigation("Correcciones");
+
                     b.Navigation("Imputaciones");
                 });
 

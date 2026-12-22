@@ -12,10 +12,10 @@ import { formatFecha, formatPeso } from '@/lib/format'
 import { safeReturn } from '@/lib/workNavigation'
 import { api } from '@/lib/api'
 type Evento = { id: string; tipo: string; fecha: string; registro: string; estado: string; referencia?: string; importe?: number }
-type Detalle = { evento: Evento; detalle: ComprobanteFiscal & { datos?:import('@/lib/deudas').Datos; responsable?: string; deudaCancelada?: number; liberado?: number; receptorNombre?: string; confirmadorNombre?: string; anuladorNombre?: string; motivoAnulacion?: string; usuario?: string; observaciones?: string; fechaEntrega?: string; estadoEntrega?: string; medioEnvio?: string; repartidor?: string; nroRemito?: string; nroFactura?: string; formaPago?: string;
+type Detalle = { evento: Evento; detalle: ComprobanteFiscal & { pagoId?: string; datos?:import('@/lib/deudas').Datos; responsable?: string; deudaCancelada?: number; liberado?: number; receptorNombre?: string; confirmadorNombre?: string; anuladorNombre?: string; motivoAnulacion?: string; usuario?: string; observaciones?: string; fechaEntrega?: string; estadoEntrega?: string; medioEnvio?: string; repartidor?: string; nroRemito?: string; nroFactura?: string; formaPago?: string;
   items?: { descripcion: string; cantidad: number; unidad?: string; precio: number; subtotal: number }[]; imputaciones?: { revertidaEn?: string; ventaId?: string; nroRemito?: string; monto: number }[] };
   relacionados: Evento[]; adjuntos: { id: string; nombre: string; contentType: string }[] }
-const labels: Record<string, string> = { deuda: 'Registro de deuda', anulacion_venta: 'Venta anulada', recepcion: 'Recepción de pago', confirmacion: 'Ingreso confirmado', anulacion_recepcion: 'Recepción anulada', aplicacion_saldo: 'Aplicación de saldo a favor', pedido: 'Pedido', venta: 'Venta', preparacion: 'Listo para entrega', entrega: 'Entrega realizada', comprobante: 'Comprobante fiscal', pago: 'Pago recibido' }
+const labels: Record<string, string> = { correccion_pago: 'Corrección de pago', deuda: 'Registro de deuda', anulacion_venta: 'Venta anulada', recepcion: 'Recepción de pago', confirmacion: 'Ingreso confirmado', anulacion_recepcion: 'Recepción anulada', aplicacion_saldo: 'Aplicación de saldo a favor', pedido: 'Pedido', venta: 'Venta', preparacion: 'Listo para entrega', entrega: 'Entrega realizada', comprobante: 'Comprobante fiscal', pago: 'Pago recibido' }
 
 function DetalleEvento({ clienteId, evento, desde, hasta, onSelect }: { clienteId: string; evento: Pick<Evento, 'id' | 'tipo'>; desde: string; hasta: string; onSelect: (e: Evento) => void }) {
   const query = useApiQuery<Detalle>(`/api/trazabilidad/${clienteId}/${evento.tipo}/${evento.id}`)
@@ -33,6 +33,7 @@ function DetalleEvento({ clienteId, evento, desde, hasta, onSelect }: { clienteI
   const actual = query.data?.evento
   return <QueryState loading={query.loading} error={query.error} retry={query.retry}>{d && <div className="space-y-4 text-sm">
     <p>{formatFecha(actual?.fecha || '')} · {fiscalLabels[(actual?.estado || '')] || (actual?.estado || '').replaceAll('_', ' ')}</p>
+    {d.pagoId && <Link href={'/interno/cobranzas/pagos/' + d.pagoId} className="text-blue-800 underline">Ver pago y comprobantes</Link>}
     <p className="text-slate-500">Registrado: {new Date((actual?.registro || '')).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}</p>
     {evento.tipo === 'comprobante' ? <><FacturaResumen comprobante={d} />{d.motivo && <p>Motivo: {d.motivo}</p>}{d.efectoComercial && <p>Efecto: {d.efectoComercial.replaceAll('_', ' ')}</p>}{d.pdfDisponible && <PdfButton onClick={() => { setError(''); api.download(`/api/facturacion/${evento.id}/pdf`, `${d.numeroCompleto || 'Comprobante'}.pdf`).catch(() => setError('No se pudo descargar el PDF.')) }} />}</> : <>
       {evento.tipo === "anulacion_venta" && <><p>{d.responsable} · {d.motivo}</p><p>Deuda cancelada {formatPeso(d.deudaCancelada ?? 0)} · Saldo liberado {formatPeso(d.liberado ?? 0)}</p><Link className="underline" href={"/interno/ventas/" + evento.id}>Consultar anulación</Link></>}

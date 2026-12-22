@@ -41,13 +41,17 @@ public class TrazabilidadController(KimarDbContext db) : ControllerBase
             Id = x.Id, Tipo = "deuda", Fecha = DateOnly.FromDateTime(x.Registro.AddHours(-3)), Registro = x.Registro,
             Estado = "registrado", Referencia = null, Importe = null });
         var pagos = db.PagosCliente.AsNoTracking().Where(x => x.ClienteId == clienteId || x.GrupoId != null && x.Imputaciones.Any(i => i.Cobranza.ClienteId == clienteId)).Select(x => new EventoTrazabilidad {
-            Id = x.Id, Tipo = "pago", Fecha = x.Fecha, Registro = x.FechaCreacion, Estado = "registrado", Referencia = x.FormaPago, Importe = (decimal?)x.Monto });
+            Id = x.Id, Tipo = "pago", Fecha = x.Fecha, Registro = x.FechaCreacion, Estado = x.AnuladoEn == null ? "registrado" : "anulado", Referencia = x.FormaPago, Importe = (decimal?)x.Monto });
         var recepciones = db.RecepcionesPago.AsNoTracking().Where(r => r.ClienteId == clienteId);
         var recibidos = recepciones.Select(r => new EventoTrazabilidad { Id = r.Id, Tipo = "recepcion", Fecha = r.Fecha, Registro = r.Creado, Estado = r.Estado, Referencia = r.ReceptorNombre, Importe = r.Monto });
         var confirmados = recepciones.Where(r => r.Confirmado != null).Select(r => new EventoTrazabilidad { Id = r.Id, Tipo = "confirmacion", Fecha = DateOnly.FromDateTime(r.Confirmado!.Value.AddHours(-3)), Registro = r.Confirmado.Value, Estado = "confirmado", Referencia = r.ConfirmadorNombre, Importe = r.Monto });
         var anulados = recepciones.Where(r => r.Anulado != null).Select(r => new EventoTrazabilidad { Id = r.Id, Tipo = "anulacion_recepcion", Fecha = DateOnly.FromDateTime(r.Anulado!.Value.AddHours(-3)), Registro = r.Anulado.Value, Estado = "anulado", Referencia = r.AnuladorNombre, Importe = r.Monto });
-        var aplicaciones = db.AplicacionesSaldo.Where(a => db.PagosCliente.Any(p => p.Id == a.PagoId && (p.ClienteId == clienteId || p.GrupoId != null && p.Imputaciones.Any(i => i.AplicacionSaldoId == a.Id && i.Cobranza.ClienteId == clienteId)))).Select(a => new EventoTrazabilidad { Id = a.Id, Tipo = "aplicacion_saldo", Fecha = DateOnly.FromDateTime(a.Creado.AddHours(-3)), Registro = a.Creado, Estado = "aplicado", Referencia = null, Importe = (decimal?)a.Monto });
-        return pedidos.Concat(altas).Concat(bajas).Concat(listos).Concat(entregas).Concat(fiscales).Concat(pagos).Concat(recibidos).Concat(confirmados).Concat(anulados).Concat(aplicaciones).Concat(revisiones);
+        var aplicaciones = db.AplicacionesSaldo.Where(a => db.PagosCliente.Any(p => p.Id == a.PagoId && (p.ClienteId == clienteId || p.GrupoId != null && p.Imputaciones.Any(i => i.AplicacionSaldoId == a.Id && i.Cobranza.ClienteId == clienteId)))).Select(a => new EventoTrazabilidad { Id = a.Id, Tipo = "aplicacion_saldo", Fecha = DateOnly.FromDateTime(a.Creado.AddHours(-3)), Registro = a.Creado, Estado = db.ImputacionesPago.Any(i => i.AplicacionSaldoId == a.Id && i.RevertidaEn == null) ? "aplicado" : "revertido", Referencia = null, Importe = (decimal?)a.Monto });
+        var correcciones = db.CorreccionesPago.Where(c => db.PagosCliente.Any(p => p.Id == c.PagoId &&
+            (p.ClienteId == clienteId || p.GrupoId != null && p.Imputaciones.Any(i => i.Cobranza.ClienteId == clienteId))))
+            .Select(c => new EventoTrazabilidad { Id = c.Id, Tipo = "correccion_pago", Fecha = DateOnly.FromDateTime(c.Creado.AddHours(-3)),
+                Registro = c.Creado, Estado = c.Anulacion ? "anulado" : "redistribuido", Referencia = null, Importe = null });
+        return pedidos.Concat(correcciones).Concat(altas).Concat(bajas).Concat(listos).Concat(entregas).Concat(fiscales).Concat(pagos).Concat(recibidos).Concat(confirmados).Concat(anulados).Concat(aplicaciones).Concat(revisiones);
     }
 
     [HttpGet]
@@ -114,11 +118,16 @@ public class TrazabilidadController(KimarDbContext db) : ControllerBase
             var revision = await db.RevisionesDeuda.SingleAsync(x => x.Id == id && x.Cobranza.ClienteId == clienteId);
             detalle = new { revision.UsuarioId, revision.CobranzaId, datos = FiscalRules.Deserialize<CargaDeuda>(revision.Datos) };
         }
+        if (tipo == "correccion_pago") {
+            var correccion = await db.CorreccionesPago.SingleAsync(c => c.Id == id);
+            detalle = new { correccion.PagoId, observaciones = correccion.Motivo,
+                usuario = await db.Usuarios.Where(u => u.Id == correccion.UsuarioId).Select(u => u.Nombre).FirstOrDefaultAsync() ?? "Mantenimiento" };
+        }
         if (tipo == "pago")
         {
             var p = await db.PagosCliente.AsNoTracking().Include(x => x.Imputaciones).ThenInclude(x => x.Cobranza).ThenInclude(x => x.Venta).SingleAsync(x => x.Id == id);
             ventaIds = p.Imputaciones.Where(x => x.Cobranza.VentaId != null).Select(x => x.Cobranza.VentaId!.Value).Distinct().ToList();
-            detalle = new { p.Observaciones, p.FormaPago, imputaciones = p.Imputaciones.Select(i => new { i.Cobranza.VentaId, i.Cobranza.ClienteId, i.CobranzaId, i.Monto, i.RevertidaEn, nroRemito = i.Cobranza.Venta?.NroRemito }) };
+            detalle = new { p.AnuladoEn, p.DuplicadoConfirmado, correcciones = await db.CorreccionesPago.Where(c => c.PagoId == id).OrderBy(c => c.Creado).Select(c => new { c.Creado, c.Anulacion, c.Motivo, usuario = db.Usuarios.Where(u => u.Id == c.UsuarioId).Select(u => u.Nombre).FirstOrDefault() }).ToListAsync(), p.Observaciones, p.FormaPago, imputaciones = p.Imputaciones.Select(i => new { i.Cobranza.VentaId, i.Cobranza.ClienteId, i.CobranzaId, i.Monto, i.RevertidaEn, nroRemito = i.Cobranza.Venta?.NroRemito }) };
         }
         if (tipo is "recepcion" or "confirmacion" or "anulacion_recepcion") {
             detalle = await db.RecepcionesPago.Where(r => r.Id == id && r.ClienteId == clienteId).Select(r => new { r.Numero, r.ReceptorNombre, r.ConfirmadorNombre, r.AnuladorNombre, r.Observaciones, r.MotivoAnulacion, r.PagoId }).SingleAsync();

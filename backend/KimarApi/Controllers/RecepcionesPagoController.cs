@@ -11,7 +11,7 @@ namespace KimarApi.Controllers;
 
 public record RecepcionFoto(string ContentType, string ContenidoBase64);
 public record NuevaRecepcion(Guid OperacionId, Guid ClienteId, DateOnly Fecha, decimal Monto, string FormaPago, string? Observaciones, RecepcionFoto? Foto, TimeOnly? Hora = null, List<RecepcionFoto>? Archivos = null, Guid? GrupoId = null);
-public record ConfirmarRecepcion(string? Version = null, List<AplicacionPagoRequest>? Imputaciones = null, Guid? PagoExistenteId = null);
+public record ConfirmarRecepcion(string? Version = null, List<AplicacionPagoRequest>? Imputaciones = null, Guid? PagoExistenteId = null, Guid[]? Coincidencias = null);
 public record AnularRecepcion(string Motivo);
 
 [ApiController, Route("api/recepciones-pago"), Authorize(Roles = Roles.Comercial)]
@@ -20,7 +20,7 @@ public class RecepcionesPagoController(KimarDbContext db) : ControllerBase
     private Guid UsuarioId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private bool Gestion => User.FindFirst("rol")?.Value is "admin" or "gestor";
     private IQueryable<RecepcionPago> Consulta => db.RecepcionesPago.Where(r => Gestion || r.ReceptorId == UsuarioId);
-    private object Map(RecepcionPago r) => new { r.Id, r.Numero, r.ClienteId, r.GrupoId, r.ClienteNombre, r.ReceptorId, r.ReceptorNombre, r.Fecha, r.Hora, r.Creado, r.Monto, r.FormaPago, r.Observaciones, r.Estado, r.ConfirmadorNombre, r.Confirmado, r.AnuladorNombre, r.Anulado, r.MotivoAnulacion, r.PagoId, tieneFoto = r.Foto != null || db.RecepcionPagoArchivos.Any(a => a.RecepcionPagoId == r.Id) };
+    private object Map(RecepcionPago r) => new { r.Id, r.Numero, r.ClienteId, r.GrupoId, r.ClienteNombre, r.ReceptorId, r.ReceptorNombre, r.Fecha, r.Hora, r.Creado, r.Monto, r.FormaPago, r.Observaciones, r.Estado, r.ConfirmadorNombre, r.Confirmado, r.AnuladorNombre, r.Anulado, r.MotivoAnulacion, r.PagoId, pagoAnulado = db.PagosCliente.Any(p => p.Id == r.PagoId && p.AnuladoEn != null), tieneFoto = r.Foto != null || db.RecepcionPagoArchivos.Any(a => a.RecepcionPagoId == r.Id) };
     private async Task Bloquear() => await db.Database.ExecuteSqlRawAsync("LOCK TABLE \"Ventas\", \"ItemsVenta\", \"Cobranzas\", \"Vendedores\", \"PagosCliente\", \"RecepcionesPago\" IN SHARE ROW EXCLUSIVE MODE");
 
     private static string Version(List<Cobranza> deudas) => ComisionService.Hash(deudas.OrderBy(c => c.Id).Select(c => new { c.Id, saldo = CobranzaRules.Saldo(c) }));
@@ -40,11 +40,12 @@ public class RecepcionesPagoController(KimarDbContext db) : ControllerBase
         if (numero.HasValue) q = q.Where(r => r.Numero == numero);
         if (!string.IsNullOrWhiteSpace(confirmador)) q = q.Where(r => r.ConfirmadorNombre != null && r.ConfirmadorNombre.Contains(confirmador));
         var total = await q.CountAsync();
-        var importe = await q.SumAsync(r => r.Monto);
-        var medios = await q.GroupBy(r => r.FormaPago).Select(g => new { medio = g.Key, importe = g.Sum(r => r.Monto) }).ToListAsync();
+        var vigentes = q.Where(r => !db.PagosCliente.Any(p => p.Id == r.PagoId && p.AnuladoEn != null));
+        var importe = await vigentes.SumAsync(r => r.Monto);
+        var medios = await vigentes.GroupBy(r => r.FormaPago).Select(g => new { medio = g.Key, importe = g.Sum(r => r.Monto) }).ToListAsync();
         var orden = estado == "pendiente" ? q.OrderBy(r => r.Fecha).ThenBy(r => r.Numero) : q.OrderByDescending(r => r.Confirmado ?? r.Anulado ?? r.Creado).ThenByDescending(r => r.Numero);
         // Do not load photo payloads for lists.
-        var items = await orden.Skip((pagina - 1) * 30).Take(30).Select(r => new { r.Id, r.Numero, r.ClienteId, r.GrupoId, r.ClienteNombre, r.ReceptorId, r.ReceptorNombre, r.Fecha, r.Hora, r.Creado, r.Monto, r.FormaPago, r.Estado, r.ConfirmadorNombre, r.Confirmado, r.AnuladorNombre, r.Anulado, r.MotivoAnulacion, r.PagoId, tieneFoto = r.Foto != null || db.RecepcionPagoArchivos.Any(a => a.RecepcionPagoId == r.Id) }).ToListAsync();
+        var items = await orden.Skip((pagina - 1) * 30).Take(30).Select(r => new { r.Id, r.Numero, r.ClienteId, r.GrupoId, r.ClienteNombre, r.ReceptorId, r.ReceptorNombre, r.Fecha, r.Hora, r.Creado, r.Monto, r.FormaPago, r.Estado, r.ConfirmadorNombre, r.Confirmado, r.AnuladorNombre, r.Anulado, r.MotivoAnulacion, r.PagoId, pagoAnulado = db.PagosCliente.Any(p => p.Id == r.PagoId && p.AnuladoEn != null), tieneFoto = r.Foto != null || db.RecepcionPagoArchivos.Any(a => a.RecepcionPagoId == r.Id) }).ToListAsync();
         var receptores = await Consulta.Select(r => new { id = r.ReceptorId, nombre = r.ReceptorNombre }).Distinct().ToListAsync();
         return Ok(new { total, pagina, importe, pendienteGeneral, medios, items, receptores });
     }
@@ -121,7 +122,7 @@ public class RecepcionesPagoController(KimarDbContext db) : ControllerBase
         if (r == null) return NotFound();
         var deudas = await Cuentas.Deudas(db, r.ClienteId, r.GrupoId); var restante = r.Monto;
         var filas = CobranzaRules.OrdenarPendientes(deudas).Select(c => { var saldo = CobranzaRules.Saldo(c); var aplicar = Math.Min(restante, saldo); restante -= aplicar; return CobranzaRules.Fila(c, saldo, aplicar); }).ToList();
-        var existentes = await db.PagosCliente.Where(p => p.ClienteId == r.ClienteId && p.GrupoId == r.GrupoId && p.Monto == r.Monto && p.Fecha == r.Fecha && p.FormaPago == r.FormaPago && !db.RecepcionesPago.Any(x => x.PagoId == p.Id)).Select(p => new { p.Id, p.Fecha, p.Monto }).ToListAsync();
+        var existentes = await Cuentas.Coincidencias(db, r.ClienteId, r.GrupoId, r.Monto, r.Fecha, r.FormaPago).Select(p => new { p.Id, p.Fecha, p.Monto }).ToListAsync();
         return Ok(new { version = Version(deudas), deudas = filas, saldoAFavor = restante, existentes });
     }
 
@@ -133,7 +134,10 @@ public class RecepcionesPagoController(KimarDbContext db) : ControllerBase
         if (r.Estado == "confirmado") return Ok(Map(r));
         if (r.Estado != "pendiente") return Conflict(new { error = "La recepción está anulada." });
         if (req.Imputaciones?.Count > 0 || req.PagoExistenteId.HasValue) return BadRequest(new { error = "La distribucion se realiza desde Cobranzas. Actualiza la pantalla para confirmar solo el ingreso." });
-        var pago = new PagoCliente { OperacionId = Guid.NewGuid(), Huella = ComisionService.Hash(req), ClienteId = r.ClienteId, GrupoId = r.GrupoId, UsuarioId = UsuarioId, Fecha = r.Fecha, FechaIngreso = ComisionService.Hoy, Monto = r.Monto, FormaPago = r.FormaPago, Observaciones = r.Observaciones };
+        var coincidencias = await Cuentas.Coincidencias(db, r.ClienteId, r.GrupoId, r.Monto, r.Fecha, r.FormaPago).Select(p => p.Id).ToListAsync();
+        if (coincidencias.Except(req.Coincidencias ?? []).Any())
+            return Conflict(new { error = "Posible pago duplicado. Revisá las coincidencias antes de confirmar." });
+        var pago = new PagoCliente { DuplicadoConfirmado = coincidencias.Count > 0, OperacionId = Guid.NewGuid(), Huella = ComisionService.Hash(req), ClienteId = r.ClienteId, GrupoId = r.GrupoId, UsuarioId = UsuarioId, Fecha = r.Fecha, FechaIngreso = ComisionService.Hoy, Monto = r.Monto, FormaPago = r.FormaPago, Observaciones = r.Observaciones };
         db.PagosCliente.Add(pago); r.PagoId = pago.Id;
         r.Estado = "confirmado"; r.Confirmado = DateTime.UtcNow; r.ConfirmadorId = UsuarioId; r.ConfirmadorNombre = await db.Usuarios.Where(u => u.Id == UsuarioId).Select(u => u.Nombre).SingleAsync();
         await db.SaveChangesAsync();

@@ -38,7 +38,7 @@ public class AdjuntosController(AdjuntoService adjuntoSvc, KimarDbContext db) : 
             return BadRequest(new { error = "Los comprobantes fiscales de ventas se generan exclusivamente desde Facturación." });
         if (req.EntidadTipo is "PagoCliente" or "AnulacionVenta") {
             if (req.EntidadTipo == "AnulacionVenta" && (req.Tipo != "respaldo_anulacion" || !await db.AnulacionesVenta.AnyAsync(a => a.VentaId == req.EntidadId))) return BadRequest();
-            if (req.EntidadTipo == "PagoCliente" && (req.Tipo != "comprobante_pago" || !await db.PagosCliente.AnyAsync(p => p.Id == req.EntidadId))) return BadRequest(new { error = "Pago inválido." });
+            if (req.EntidadTipo == "PagoCliente" && (req.Tipo != "comprobante_pago" || !await db.PagosCliente.AnyAsync(p => p.Id == req.EntidadId && p.AnuladoEn == null))) return BadRequest(new { error = "Pago inválido." });
             if (req.ContentType is not ("application/pdf" or "image/jpeg" or "image/png" or "image/webp")) return BadRequest(new { error = "Adjuntá PDF, JPG, PNG o WebP." });
             if (string.IsNullOrEmpty(req.ContenidoBase64) || req.ContenidoBase64.Length > 11200000) return BadRequest(new { error = "El comprobante debe tener hasta 8 MB." });
             try { if (Convert.FromBase64String(req.ContenidoBase64).Length > 8 * 1024 * 1024) return BadRequest(new { error = "El comprobante supera 8 MB." }); }
@@ -57,6 +57,7 @@ public class AdjuntosController(AdjuntoService adjuntoSvc, KimarDbContext db) : 
     {
         var a = await db.Adjuntos.FindAsync(id);
         if (a == null) return NotFound();
+        if (a.EntidadTipo == "PagoCliente" && await db.PagosCliente.AnyAsync(p => p.Id == a.EntidadId && p.AnuladoEn != null)) return Conflict();
         if (a.EntidadTipo == "AnulacionVenta") return Conflict();
         await using var gate = a.EntidadTipo == "Venta" ? new FiscalLock(db, FiscalRules.LockKey("editar-venta:" + a.EntidadId)) : null;
         if (gate != null && (!await gate.TryAcquireAsync(default) || await db.Ventas.AnyAsync(v => v.Id == a.EntidadId && v.AnuladaEn != null))) return Conflict();

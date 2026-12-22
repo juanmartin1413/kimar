@@ -91,7 +91,7 @@ public class FiscalProcessor(KimarDbContext db, IArcaClient arca, FiscalConfig c
                 {
                     // Solicitudes anteriores al circuito integral que todavía estaban en cola.
                     AnulacionService.Invalidar(venta, DateTime.UtcNow);
-                    var cobrado = venta.Cobranzas.SelectMany(x => x.Imputaciones).Sum(i => i.Monto);
+                    var cobrado = venta.Cobranzas.SelectMany(x => x.Imputaciones).Where(i => i.RevertidaEn == null).Sum(i => i.Monto);
                     db.AnulacionesVenta.Add(new() { VentaId = venta.Id, OperacionId = c.Id, UsuarioId = c.UsuarioId,
                         Responsable = await db.Usuarios.Where(u => u.Id == c.UsuarioId).Select(u => u.Nombre).FirstOrDefaultAsync(ct) ?? "Histórico",
                         Motivo = c.Motivo ?? "NC anterior", Observaciones = "Revisar devolución física", FechaHecho = c.Fecha,

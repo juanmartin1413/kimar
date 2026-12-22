@@ -90,7 +90,7 @@ public class RecepcionPagosTests
                 FechaEntrega = antigua.Fecha, Total = 89749.50m, NroFactura = "00001-00000013" },
             Fecha = antigua.Fecha, FechaCreacion = antigua.FechaCreacion.AddHours(1), Monto = 89749.50m
         };
-        f.Venta.Total = 750; f.Venta.NroFactura = "00001-00000012";
+        f.Venta.FechaEntrega = antigua.Fecha; f.Venta.Total = 750; f.Venta.NroFactura = "00001-00000012";
         f.Db.AddRange(reciente, antigua); await f.Db.SaveChangesAsync();
         var saldos = Como(new SaldosClienteController(f.Db, new VentaService(f.Db, new StockService(f.Db))), f.User);
         var preview = Json(await saldos.Preview(pago.Id));

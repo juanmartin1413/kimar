@@ -1,4 +1,5 @@
 'use client'
+import { useAvisosPago } from './AvisosPago'
 
 import { Grupo, gruposUrl } from '@/lib/deudas'
 import { useApiQuery } from './QueryState'
@@ -30,6 +31,7 @@ export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobr
   const [savedId, setSavedId] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const avisos = useAvisosPago()
   const gate = useRef(false)
   const pending = useRef<ConfirmarPagoPayload | null>(null)
   const [uncertain, setUncertain] = useState(false)
@@ -55,7 +57,10 @@ export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobr
     let id = savedId
     try {
       if (!id) {
-        pending.current ??= { operacionId: crypto.randomUUID(), ...titular, fecha, monto: Number(monto), formaPago, observaciones,
+        if (!pending.current && !await avisos.verificarAnticipo(preview!.deudas)) return
+        const coincidencias = pending.current || pago ? [] : await avisos.verificarIngreso({ ...titular, fecha, monto: Number(monto), formaPago })
+        if (!coincidencias) return
+        pending.current ??= { coincidencias, operacionId: crypto.randomUUID(), ...titular, fecha, monto: Number(monto), formaPago, observaciones,
           version: preview!.version, imputaciones: preview!.deudas.filter(d => d.aplicar > 0).map(d => ({ cobranzaId: d.cobranzaId, monto: d.aplicar })) }
         const result = pago ? await api.post<{id:string}>(`/api/saldos-cliente/${pago.id}/aplicar`, {operacionId:pending.current.operacionId,version:pending.current.version,imputaciones:pending.current.imputaciones}) : await registrarPago(pending.current)
         id = pago?.id ?? result.id; setSavedId(id); setUncertain(false)
@@ -74,12 +79,13 @@ export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobr
         // Una respuesta HTTP es un rechazo conocido; un fallo de red conserva el mismo cuerpo/id para reintentar.
         const status = (e as { status?: number }).status
         if (status && status < 500) { pending.current = null; setPreview(null); setUncertain(false) }
-        else setUncertain(true)
+        else setUncertain(!!pending.current)
         setError(message)
       }
     } finally { lock(false) }
   }
   return <div className="space-y-5 rounded-xl border bg-white p-5">
+    {avisos.dialogo}
     <fieldset disabled={busy || !!savedId || uncertain || !!pago} className="space-y-4">
       <label className="block text-sm">Cliente o grupo *<select className={field} value={clienteId} onChange={e => { setCliente(e.target.value); setPreview(null) }}>
         {grupos.data?.map(g=><option key={g.id} value={g.id}>Grupo · {g.nombre}</option>)}{pago && !grupoId && !data.clientes.some(c=>c.id===pago.clienteId) && <option value={pago.clienteId}>{pago.clienteNombre}</option>}<option value="">Seleccionar…</option>{data.clientes.filter(c => c.activo).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
@@ -101,7 +107,7 @@ export function CobranzaForm({ initial, pago, onDone, onBusy }: { initial?: Cobr
         <p className="font-semibold">Revisá y ajustá la distribución antes de confirmar</p>
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th>Documentos / vencimiento</th><th>Saldo</th><th>Aplicar</th><th>Restante</th></tr></thead>
           <tbody>{preview.deudas.map(d => <tr key={d.cobranzaId} className="border-t">
-            <td className="py-2"><p>{d.clienteNombre} <Origen origen={d.origen}/></p><DocumentosVenta nroRemito={d.nroRemito} nroFactura={d.nroFactura} />{formatFecha(d.vencimiento)}</td><td>{dinero(d.saldo)}</td>
+            <td className="py-2"><p>{d.clienteNombre} <Origen origen={d.origen}/></p><DocumentosVenta nroRemito={d.nroRemito} nroFactura={d.nroFactura} />Operación {formatFecha(d.fechaOperacion)} · Vence {formatFecha(d.vencimiento)}{d.sinEntregar && <strong className="text-amber-800"> · Sin entregar</strong>}</td><td>{dinero(d.saldo)}</td>
             <td><input aria-label={`Aplicar a remito ${d.nroRemito ?? d.ventaId}`} className="w-28 border rounded p-2" type="number" min="0" max={d.saldo} step="0.01" value={d.aplicar} onChange={e => setPreview(p => p && ({ ...p, deudas: p.deudas.map(x => x.cobranzaId === d.cobranzaId ? { ...x, aplicar: Number(e.target.value) } : x) }))} /></td>
             <td>{dinero(d.saldo - d.aplicar)}</td>
           </tr>)}</tbody></table></div>

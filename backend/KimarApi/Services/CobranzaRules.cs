@@ -7,9 +7,9 @@ namespace KimarApi.Services;
 public record AplicacionPagoRequest(Guid CobranzaId, decimal Monto);
 public record PreviewPagoRequest(Guid ClienteId, decimal Monto, Guid? PrioridadId = null, Guid? GrupoId = null);
 public record ConfirmarPagoRequest(Guid OperacionId, Guid ClienteId, DateOnly Fecha, decimal Monto,
-    string FormaPago, string? Observaciones, string Version, List<AplicacionPagoRequest> Imputaciones, Guid? GrupoId = null);
+    string FormaPago, string? Observaciones, string Version, List<AplicacionPagoRequest> Imputaciones, Guid? GrupoId = null, Guid[]? Coincidencias = null);
 public record DeudaPagoDto(Guid CobranzaId, Guid? VentaId, string? NroRemito, DateOnly Vencimiento,
-    decimal Saldo, decimal Aplicar, string? NroFactura = null, string? ClienteNombre = null, string Origen = "venta");
+    decimal Saldo, decimal Aplicar, string? NroFactura = null, string? ClienteNombre = null, string Origen = "venta", DateOnly FechaOperacion = default, bool SinEntregar = false);
 
 public static class CobranzaRules
 {
@@ -18,12 +18,14 @@ public static class CobranzaRules
     public static string Origen(Cobranza c) => c.FacturaLibreId != null ? "libre" : c.VentaId != null ? "venta" : "manual";
     public static string? Factura(Cobranza c) => c.FacturaLibre is { } f ? $"{f.PuntoVenta:D5}-{f.Numero:D8}" : c.Venta?.NroFactura ?? c.FacturaExterna;
     public static DeudaPagoDto Fila(Cobranza c, decimal saldo, decimal aplicar) =>
-        new(c.Id, c.VentaId, c.Venta?.NroRemito ?? c.RemitoExterno, c.Fecha, saldo, aplicar, Factura(c), c.Cliente?.Nombre, Origen(c));
+        new(c.Id, c.VentaId, c.Venta?.NroRemito ?? c.RemitoExterno, c.Fecha, saldo, aplicar, Factura(c), c.Cliente?.Nombre, Origen(c), Operacion(c), c.Venta is { EstadoEntrega: not "entregado" });
 
-    // A igual vencimiento, la deuda creada primero se cobra primero; el ID solo desempata fechas idénticas.
+    public static DateOnly Operacion(Cobranza c) =>
+        c.FacturaLibre?.Fecha ?? c.FechaOperacion ?? c.Venta?.FechaEntrega ?? c.Fecha;
+
     public static IOrderedEnumerable<Cobranza> OrdenarPendientes(IEnumerable<Cobranza> compromisos, Guid? prioridad = null) =>
         compromisos.Where(c => Saldo(c) > 0).OrderBy(c => c.Id == prioridad ? 0 : 1)
-            .ThenBy(c => c.Fecha).ThenBy(c => c.FechaCreacion).ThenBy(c => c.Id);
+            .ThenBy(Operacion).ThenBy(c => c.FechaCreacion).ThenBy(c => c.Id);
 
     public static List<DeudaPagoDto> Proponer(IEnumerable<Cobranza> compromisos, decimal monto, Guid? prioridad, bool permiteExcedente = false)
     {

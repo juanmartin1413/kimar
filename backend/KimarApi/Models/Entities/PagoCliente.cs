@@ -5,6 +5,9 @@ namespace KimarApi.Models.Entities;
 public class PagoCliente
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTime? AnuladoEn { get; set; }
+    public bool DuplicadoConfirmado { get; set; }
+    public ICollection<CorreccionPago> Correcciones { get; set; } = [];
     public Guid OperacionId { get; set; }
     [MaxLength(64)] public string Huella { get; set; } = "";
     public Guid? GrupoId { get; set; }

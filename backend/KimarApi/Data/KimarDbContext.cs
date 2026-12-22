@@ -27,6 +27,7 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
     public DbSet<AplicacionSaldo> AplicacionesSaldo => Set<AplicacionSaldo>();
     public DbSet<RecepcionPagoArchivo> RecepcionPagoArchivos => Set<RecepcionPagoArchivo>();
     public DbSet<RecepcionPago> RecepcionesPago => Set<RecepcionPago>();
+    public DbSet<CorreccionPago> CorreccionesPago => Set<CorreccionPago>();
     public DbSet<PagoCliente> PagosCliente => Set<PagoCliente>();
     public DbSet<ImputacionPago> ImputacionesPago => Set<ImputacionPago>();
     public DbSet<GrupoCobranza> GruposCobranza => Set<GrupoCobranza>();
@@ -148,6 +149,7 @@ public class KimarDbContext(DbContextOptions<KimarDbContext> options) : DbContex
         model.Entity<GrupoCobranza>().HasIndex(g => g.Nombre).IsUnique();
         model.Entity<Cobranza>().HasIndex(c => c.FacturaLibreId).IsUnique();
         model.Entity<Cobranza>().HasOne(c => c.FacturaLibre).WithMany().OnDelete(DeleteBehavior.Restrict);
+        model.Entity<CorreccionPago>().HasOne<PagoCliente>().WithMany(p => p.Correcciones).HasForeignKey(c => c.PagoId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<PagoCliente>().ToTable(t => t.HasCheckConstraint("CK_PagoTitular", "num_nonnulls(\"ClienteId\", \"GrupoId\") = 1"));
         model.Entity<RecepcionPago>().ToTable(t => t.HasCheckConstraint("CK_RecepcionTitular", "num_nonnulls(\"ClienteId\", \"GrupoId\") = 1"));
         model.Entity<Cobranza>().HasIndex(c => new { c.VentaId, c.Estado });

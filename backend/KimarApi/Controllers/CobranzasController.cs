@@ -71,14 +71,28 @@ public class CobranzasController(KimarDbContext db, VentaService ventaSvc) : Con
         }));
     }
 
+    [HttpGet("coincidencias"), Authorize(Roles = Roles.Gestion)]
+    public async Task<IActionResult> Coincidencias(Guid? clienteId, Guid? grupoId, decimal monto, DateOnly fecha, string formaPago)
+    {
+        if (fecha == default || monto <= 0) return BadRequest();
+        return Ok(await Cuentas.Coincidencias(db, clienteId, grupoId, monto, fecha, formaPago)
+            .OrderByDescending(p => p.Fecha).Select(p => new { p.Id, p.Fecha,
+                usuario = db.Usuarios.Where(u => u.Id == p.UsuarioId).Select(u => u.Nombre).FirstOrDefault() }).ToListAsync());
+    }
+
     [HttpGet("pagos")]
     [Authorize(Roles = "admin,gestor")]
     public async Task<IActionResult> Pagos() {
-        var pagos = await db.PagosCliente.Include(p => p.Grupo).Include(p => p.Cliente).Include(p => p.Imputaciones).ThenInclude(i => i.Cobranza).ThenInclude(c => c.Venta)
+        var recepciones = await db.RecepcionesPago.Where(r => r.PagoId != null).ToDictionaryAsync(r => r.PagoId!.Value, r => (Guid?)r.Id);
+        var usuarios = await db.Usuarios.ToDictionaryAsync(u => u.Id, u => u.Nombre);
+        var pagos = await db.PagosCliente.AsSplitQuery().Include(p => p.Correcciones).Include(p => p.Grupo).Include(p => p.Cliente).Include(p => p.Imputaciones).ThenInclude(i => i.Cobranza).ThenInclude(c => c.Venta)
             .Include(p => p.Imputaciones).ThenInclude(i => i.Cobranza).ThenInclude(c => c.Cliente)
             .Include(p => p.Imputaciones).ThenInclude(i => i.Cobranza).ThenInclude(c => c.FacturaLibre)
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.FechaCreacion).ToListAsync();
-        return Ok(pagos.Select(p => new { p.Id, p.ClienteId, p.GrupoId, clienteNombre = p.GrupoId != null ? p.Grupo!.Nombre : p.Cliente.Nombre, p.Fecha, p.Monto, p.FormaPago, p.Observaciones,
+        return Ok(pagos.Select(p => new { p.Id, p.AnuladoEn, p.DuplicadoConfirmado,
+            recepcionId = recepciones.GetValueOrDefault(p.Id),
+            correcciones = p.Correcciones.OrderByDescending(c => c.Creado).Select(c => new { c.Creado, c.Anulacion, c.Motivo, usuario = usuarios.GetValueOrDefault(c.UsuarioId) ?? "Mantenimiento" }),
+            p.ClienteId, p.GrupoId, clienteNombre = p.GrupoId != null ? p.Grupo!.Nombre : p.Cliente.Nombre, p.Fecha, p.Monto, p.FormaPago, p.Observaciones,
             imputaciones = p.Imputaciones.Where(i => i.RevertidaEn == null).Select(i => new { i.CobranzaId, i.Cobranza.VentaId, i.Cobranza.ClienteId, clienteNombre = i.Cobranza.Cliente.Nombre, nroRemito = i.Cobranza.Venta?.NroRemito ?? i.Cobranza.RemitoExterno, nroFactura = CobranzaRules.Factura(i.Cobranza), i.Monto }) }));
     }
 
@@ -102,10 +116,10 @@ public class CobranzasController(KimarDbContext db, VentaService ventaSvc) : Con
         // Mantener la huella de reintentos de clientes previos a los grupos.
         var huella = req.GrupoId == null
             ? ComisionService.Hash(new { req.OperacionId, req.ClienteId, req.Fecha, req.Monto, req.FormaPago, req.Observaciones, req.Version, req.Imputaciones })
-            : ComisionService.Hash(req);
+            : ComisionService.Hash(new { req.OperacionId, req.ClienteId, req.Fecha, req.Monto, req.FormaPago, req.Observaciones, req.Version, req.Imputaciones, req.GrupoId });
         await using var tx = await db.Database.BeginTransactionAsync();
         // Mismo orden de bloqueo que edición y liquidación de comisiones. También bloquea las escrituras fiscales.
-        await db.Database.ExecuteSqlRawAsync("LOCK TABLE \"Ventas\", \"ItemsVenta\", \"Cobranzas\", \"Vendedores\" IN SHARE ROW EXCLUSIVE MODE");
+        await db.Database.ExecuteSqlRawAsync("LOCK TABLE \"Ventas\", \"ItemsVenta\", \"Cobranzas\", \"Vendedores\", \"PagosCliente\" IN SHARE ROW EXCLUSIVE MODE");
         var existente = await db.PagosCliente.FirstOrDefaultAsync(p => p.OperacionId == req.OperacionId);
         if (existente is not null) return existente.Huella == huella ? Ok(new { id = existente.Id }) : Conflict(new { error = "La operación ya fue registrada con otros datos." });
         var deudas = await Cuentas.Deudas(db, req.ClienteId, req.GrupoId);
@@ -115,7 +129,10 @@ public class CobranzasController(KimarDbContext db, VentaService ventaSvc) : Con
         if (aplicado > req.Monto) return BadRequest(new { error = "La distribución supera el ingreso." });
         if (!req.GrupoId.HasValue || req.Imputaciones.Count > 0)
             CobranzaRules.ValidarAplicaciones(deudas, req.GrupoId.HasValue ? aplicado : req.Monto, req.Imputaciones);
-        var pago = new PagoCliente { OperacionId = req.OperacionId, Huella = huella, ClienteId = req.GrupoId.HasValue ? null : req.ClienteId, GrupoId = req.GrupoId,
+        var coincidencias = await Cuentas.Coincidencias(db, req.ClienteId, req.GrupoId, req.Monto, req.Fecha, req.FormaPago).Select(p => p.Id).ToListAsync();
+        if (coincidencias.Except(req.Coincidencias ?? []).Any())
+            return Conflict(new { error = "Posible pago duplicado. Revisá las coincidencias antes de confirmar." });
+        var pago = new PagoCliente { DuplicadoConfirmado = coincidencias.Count > 0, OperacionId = req.OperacionId, Huella = huella, ClienteId = req.GrupoId.HasValue ? null : req.ClienteId, GrupoId = req.GrupoId,
             UsuarioId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value), Fecha = req.Fecha, Monto = req.Monto,
             FormaPago = req.FormaPago, Observaciones = req.Observaciones,
             Imputaciones = req.Imputaciones.Select(i => new ImputacionPago { CobranzaId = i.CobranzaId, Monto = i.Monto }).ToList() };

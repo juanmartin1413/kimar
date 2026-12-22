@@ -12,7 +12,7 @@ public record AplicarSaldoRequest(Guid OperacionId, string Version, List<Aplicac
 public class SaldosClienteController(KimarDbContext db, VentaService ventas) : ControllerBase
 {
     private Guid UsuarioId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    private IQueryable<PagoCliente> Pagos => db.PagosCliente.Where(p => User.FindFirst("rol")!.Value != "vendedor" || db.Vendedores.Any(v => v.UsuarioId == UsuarioId && v.Id == p.Cliente.VendedorId));
+    private IQueryable<PagoCliente> Pagos => db.PagosCliente.Where(p => p.AnuladoEn == null).Where(p => User.FindFirst("rol")!.Value != "vendedor" || db.Vendedores.Any(v => v.UsuarioId == UsuarioId && v.Id == p.Cliente.VendedorId));
     private static string Version(List<Cobranza> deudas, decimal disponible) => ComisionService.Hash(new { disponible, deudas = deudas.OrderBy(d => d.Id).Select(d => new { d.Id, saldo = CobranzaRules.Saldo(d) }) });
 
     [HttpGet]
@@ -22,19 +22,19 @@ public class SaldosClienteController(KimarDbContext db, VentaService ventas) : C
     }
     [HttpGet("{id:guid}"), Authorize(Roles = Roles.Gestion)]
     public async Task<IActionResult> Detalle(Guid id) {
-        var p = await db.PagosCliente.Where(p => p.Id == id).Select(p => new { p.Id, p.ClienteId, p.GrupoId, clienteNombre = p.GrupoId != null ? p.Grupo!.Nombre : p.Cliente.Nombre, p.Fecha, p.Monto, p.FormaPago, p.Observaciones, disponible = p.Monto - p.Imputaciones.Where(i => i.RevertidaEn == null).Sum(i => i.Monto) }).SingleOrDefaultAsync();
+        var p = await db.PagosCliente.Where(p => p.AnuladoEn == null && p.Id == id).Select(p => new { p.Id, p.ClienteId, p.GrupoId, clienteNombre = p.GrupoId != null ? p.Grupo!.Nombre : p.Cliente.Nombre, p.Fecha, p.Monto, p.FormaPago, p.Observaciones, disponible = p.Monto - p.Imputaciones.Where(i => i.RevertidaEn == null).Sum(i => i.Monto) }).SingleOrDefaultAsync();
         return p == null ? NotFound() : Ok(p);
     }
     [HttpGet("resumen")]
     public async Task<IActionResult> Resumen() {
         var q = db.Clientes.Where(c => User.FindFirst("rol")!.Value != "vendedor" || db.Vendedores.Any(v => v.UsuarioId == UsuarioId && v.Id == c.VendedorId));
-        return Ok(await q.Select(c => new { clienteId = c.Id, saldoAFavor = db.PagosCliente.Where(p => p.ClienteId == c.Id).Sum(p => p.Monto - p.Imputaciones.Where(i => i.RevertidaEn == null).Sum(i => i.Monto)), pendienteRecepcion = db.RecepcionesPago.Where(r => r.ClienteId == c.Id && r.Estado == "pendiente").Sum(r => r.Monto) }).ToListAsync());
+        return Ok(await q.Select(c => new { clienteId = c.Id, saldoAFavor = db.PagosCliente.Where(p => p.AnuladoEn == null && p.ClienteId == c.Id).Sum(p => p.Monto - p.Imputaciones.Where(i => i.RevertidaEn == null).Sum(i => i.Monto)), pendienteRecepcion = db.RecepcionesPago.Where(r => r.ClienteId == c.Id && r.Estado == "pendiente").Sum(r => r.Monto) }).ToListAsync());
     }
     [HttpGet("ingresos"), Authorize(Roles = Roles.Gestion)]
-    public async Task<IActionResult> Ingresos() => Ok(await db.PagosCliente.Select(p => new { p.Id, p.ClienteId, fecha = p.FechaIngreso ?? p.Fecha, p.Monto, p.FormaPago }).ToListAsync());
+    public async Task<IActionResult> Ingresos() => Ok(await db.PagosCliente.Where(p => p.AnuladoEn == null).Select(p => new { p.Id, p.ClienteId, fecha = p.FechaIngreso ?? p.Fecha, p.Monto, p.FormaPago }).ToListAsync());
     [HttpPost("{id:guid}/previsualizar"), Authorize(Roles = Roles.Gestion)]
     public async Task<IActionResult> Preview(Guid id) {
-        var p = await db.PagosCliente.Include(p => p.Imputaciones).SingleOrDefaultAsync(p => p.Id == id);
+        var p = await db.PagosCliente.Include(p => p.Imputaciones).SingleOrDefaultAsync(p => p.Id == id && p.AnuladoEn == null);
         if (p == null) return NotFound();
         var disponible = p.Monto - p.Imputaciones.Where(i => i.RevertidaEn == null).Sum(i => i.Monto); var restante = disponible; var deudas = await Cuentas.Deudas(db, p.ClienteId, p.GrupoId);
         var filas = CobranzaRules.OrdenarPendientes(deudas).Select(c => { var saldo = CobranzaRules.Saldo(c); var aplicar = Math.Min(restante, saldo); restante -= aplicar; return CobranzaRules.Fila(c, saldo, aplicar); }).ToList();
@@ -48,7 +48,7 @@ public class SaldosClienteController(KimarDbContext db, VentaService ventas) : C
         var huella = ComisionService.Hash(new { id, req });
         var previa = await db.AplicacionesSaldo.FindAsync(req.OperacionId);
         if (previa != null) return previa.Huella == huella && previa.UsuarioId == UsuarioId ? Ok(new { id = previa.Id }) : Conflict(new { error = "Operación utilizada con otros datos." });
-        var p = await db.PagosCliente.Include(p => p.Imputaciones).SingleOrDefaultAsync(p => p.Id == id);
+        var p = await db.PagosCliente.Include(p => p.Imputaciones).SingleOrDefaultAsync(p => p.Id == id && p.AnuladoEn == null);
         if (p == null) return NotFound();
         var disponible = p.Monto - p.Imputaciones.Where(i => i.RevertidaEn == null).Sum(i => i.Monto); var deudas = await Cuentas.Deudas(db, p.ClienteId, p.GrupoId);
         if (req.Version != Version(deudas, disponible)) return Conflict(new { error = "Cambió el saldo. Revisá la distribución." });

@@ -29,7 +29,7 @@ public class DeudasController(KimarDbContext db) : ControllerBase
     {
         var grupos = await db.GruposCobranza.OrderBy(g => g.Nombre).Select(g => new {
             g.Id, g.Nombre, clientes = g.Miembros.Where(m => m.Hasta == null).Select(m => m.ClienteId).ToList(),
-            saldoAFavor = db.PagosCliente.Where(p => p.GrupoId == g.Id).Sum(p => p.Monto - p.Imputaciones.Where(i => i.RevertidaEn == null).Sum(i => i.Monto)),
+            saldoAFavor = db.PagosCliente.Where(p => p.AnuladoEn == null && p.GrupoId == g.Id).Sum(p => p.Monto - p.Imputaciones.Where(i => i.RevertidaEn == null).Sum(i => i.Monto)),
             pendienteRecepcion = db.RecepcionesPago.Where(r => r.GrupoId == g.Id && r.Estado == "pendiente").Sum(r => r.Monto)
         }).ToListAsync();
         return Ok(grupos);

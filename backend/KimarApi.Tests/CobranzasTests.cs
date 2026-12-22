@@ -161,12 +161,111 @@ public class CobranzasTests
         Assert.AreEqual(101m,CobranzaRules.Saldo(deuda));
     }
 
+    [TestMethod]
+    public async Task MaschwitzAnulaSoloElIngresoConRecepcionYReabreLaVenta()
+    {
+        await using var f = await Fixture.Create();
+        var db = f.Db;
+        var c = Controller(db, f.User);
+        var dia = FiscalRules.Hoy.AddDays(-1);
+        var vieja = new Cobranza { ClienteId = f.Cliente.Id, RemitoExterno = "5032", FechaOperacion = dia.AddDays(-5), Fecha = dia.AddDays(10), Monto = 340000 };
+        f.Venta.Total = 340000;
+        f.Venta.FechaEntrega = dia.AddDays(2);
+        var nueva = new Cobranza { ClienteId = f.Cliente.Id, Venta = f.Venta, Fecha = dia.AddDays(9), Monto = 340000 };
+        db.AddRange(vieja, nueva);
+        await db.SaveChangesAsync();
+        var req = await Solicitud(c, f.Cliente.Id, 340000);
+        Assert.AreEqual(vieja.Id, req.Imputaciones.Single().CobranzaId);
+        var ventas = new VentaService(db, new StockService(db));
+        var saldos = new SaldosClienteController(db, ventas) { ControllerContext = c.ControllerContext };
+        var recepciones = new RecepcionesPagoController(db) { ControllerContext = c.ControllerContext };
+        var recepcion = Json(await recepciones.Crear(new(Guid.NewGuid(), f.Cliente.Id, dia, 340000, "transferencia", null, null))).GetProperty("id").GetGuid();
+        var primero = Json(await recepciones.Confirmar(recepcion, new())).GetProperty("pagoId").GetGuid();
+        var propuesta = Json(await saldos.Preview(primero));
+        Assert.AreEqual(vieja.Id, propuesta.GetProperty("deudas")[0].GetProperty("cobranzaId").GetGuid());
+        Assert.IsTrue(propuesta.GetProperty("deudas")[1].GetProperty("sinEntregar").GetBoolean());
+        Json(await saldos.Aplicar(primero, new(Guid.NewGuid(), propuesta.GetProperty("version").GetString()!, [new(nueva.Id, 340000)])));
+        var segundo = (await Solicitud(c, f.Cliente.Id, 340000)) with { Fecha = dia.AddDays(1) };
+        Assert.IsInstanceOfType(await c.Confirmar(segundo), typeof(ConflictObjectResult));
+        Json(await c.Confirmar(segundo with { Coincidencias = [primero] }));
+        var acciones = new CorreccionesPagoController(db, ventas) { ControllerContext = c.ControllerContext };
+        var version = Json(await acciones.Preview(primero)).GetProperty("version").GetString()!;
+        var baja = new CorregirPago(Guid.NewGuid(), version, "Ingreso duplicado", []);
+        Json(await acciones.Anular(primero, baja));
+        Json(await acciones.Anular(primero, baja));
+        Assert.IsInstanceOfType(await acciones.Anular(primero, baja with { OperacionId = Guid.NewGuid() }), typeof(ConflictObjectResult));
+        db.ChangeTracker.Clear();
+        await ventas.RecalcularEstadoAsync(f.Venta.Id);
+        Assert.AreEqual("debe", (await db.Ventas.SingleAsync()).Estado);
+        Assert.AreEqual(1, await db.CorreccionesPago.CountAsync());
+        Assert.AreEqual(primero, (await db.RecepcionesPago.SingleAsync()).PagoId);
+        Assert.AreEqual(vieja.Id, (await db.ImputacionesPago.SingleAsync(i => i.RevertidaEn == null)).CobranzaId);
+        Assert.IsTrue(Json(await recepciones.Detalle(recepcion)).GetProperty("pagoAnulado").GetBoolean());
+        Assert.AreEqual(2, Json(await c.Pagos()).GetArrayLength());
+        var traza = new TrazabilidadController(db);
+        var evento = Json(await traza.Detalle(f.Cliente.Id, "correccion_pago", baja.OperacionId));
+        Assert.AreEqual("anulado", evento.GetProperty("evento").GetProperty("estado").GetString());
+        Assert.AreEqual(0, Json(await saldos.Listar()).GetArrayLength());
+        Assert.AreEqual(340000m, Json(await saldos.Ingresos()).EnumerateArray().Single().GetProperty("monto").GetDecimal());
+        Assert.IsInstanceOfType(await saldos.Preview(primero), typeof(NotFoundResult));
+    }
+
+    [TestMethod]
+    public async Task RedistribucionParcialConservaIngresoYRechazaVersionAnterior()
+    {
+        await using var f = await Fixture.Create();
+        var filas = await CrearDeudas(f);
+        var c = Controller(f.Db, f.User);
+        var id = Json(await c.Confirmar(await Solicitud(c, f.Cliente.Id, 100))).GetProperty("id").GetGuid();
+        var acciones = new CorreccionesPagoController(f.Db, new VentaService(f.Db, new StockService(f.Db))) { ControllerContext = c.ControllerContext };
+        var version = Json(await acciones.Preview(id)).GetProperty("version").GetString()!;
+        var cambio = new CorregirPago(Guid.NewGuid(), version, "Reasignar", [new(filas[1].Id, 60)]);
+        Json(await acciones.Redistribuir(id, cambio));
+        Assert.IsInstanceOfType(await acciones.Redistribuir(id, cambio with { OperacionId = Guid.NewGuid() }), typeof(ConflictObjectResult));
+        Assert.AreEqual("debe", filas[0].Venta!.Estado);
+        Assert.AreEqual("cobrado_parcial", filas[1].Venta!.Estado);
+        Assert.AreEqual(100m, (await f.Db.PagosCliente.SingleAsync()).Monto);
+        Assert.AreEqual(60m, await f.Db.ImputacionesPago.Where(i => i.RevertidaEn == null).SumAsync(i => i.Monto));
+    }
+
+    [TestMethod]
+    public async Task AvisoEnRecepcionDistingueIngresoRealYExcluyeAnulados()
+    {
+        await using var f = await Fixture.Create();
+        var c = Controller(f.Db, f.User);
+        var r = new RecepcionesPagoController(f.Db) { ControllerContext = c.ControllerContext };
+        var hoy = FiscalRules.Hoy;
+        async Task<Guid> Recibir(DateOnly fecha) => Json(await r.Crear(
+            new(Guid.NewGuid(), f.Cliente.Id, fecha, 70, "efectivo", null, null))).GetProperty("id").GetGuid();
+        var id = Json(await r.Confirmar(await Recibir(hoy.AddDays(-7)), new())).GetProperty("pagoId").GetGuid();
+        var otra = await Recibir(hoy);
+        Assert.IsInstanceOfType(await r.Confirmar(otra, new()), typeof(ConflictObjectResult));
+        Assert.AreEqual(0, Json(await c.Coincidencias(f.Cliente.Id, null, 70, hoy.AddDays(1), "efectivo")).GetArrayLength());
+        Assert.AreEqual(0, Json(await c.Coincidencias(f.Cliente.Id, null, 70, hoy, "transferencia")).GetArrayLength());
+        Json(await r.Confirmar(otra, new(Coincidencias: [id])));
+        Assert.IsTrue(await f.Db.PagosCliente.AnyAsync(p => p.DuplicadoConfirmado));
+        var acciones = new CorreccionesPagoController(f.Db, new VentaService(f.Db, new StockService(f.Db))) { ControllerContext = c.ControllerContext };
+        var version = Json(await acciones.Preview(id)).GetProperty("version").GetString()!;
+        var req = new CorregirPago(Guid.NewGuid(), version, " ", []);
+        Assert.IsInstanceOfType(await acciones.Anular(id, req), typeof(BadRequestObjectResult));
+        Json(await acciones.Anular(id, req with { Motivo = "Duplicado" }));
+        Assert.AreEqual(1, Json(await c.Coincidencias(f.Cliente.Id, null, 70, hoy, "efectivo")).GetArrayLength());
+    }
+
+    [TestMethod]
+    public void PermisosDeCorreccionIncluyenSoloAdministradorYGestor()
+    {
+        var atributo = (Microsoft.AspNetCore.Authorization.AuthorizeAttribute)Attribute.GetCustomAttribute(
+            typeof(CorreccionesPagoController), typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute))!;
+        CollectionAssert.AreEquivalent(new[] { "admin", "gestor" }, atributo.Roles!.Split(','));
+    }
+
     private static List<Cobranza> Deudas() => Enumerable.Range(1, 3).Select(n => new Cobranza {
         Fecha = new DateOnly(2026, 11, n), Monto = n * 100
     }).ToList();
 
     [TestMethod]
-    public void DistribuyePorVencimientoYPermitePriorizarFila()
+    public void DistribuyePorOperacionYPermitePriorizarFila()
     {
         var deudas = Deudas();
         deudas[0].Venta = new() { NroRemito = "00002-00000001", NroFactura = "00001-00000006" };

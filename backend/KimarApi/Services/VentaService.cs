@@ -20,7 +20,7 @@ public class VentaService(KimarDbContext db, StockService stockSvc)
 
         if (venta is null || venta.AnuladaEn != null) return;
 
-        var cobrado = venta.Cobranzas.SelectMany(c => c.Imputaciones).Sum(i => i.Monto);
+        var cobrado = venta.Cobranzas.SelectMany(c => c.Imputaciones).Where(i => i.RevertidaEn == null).Sum(i => i.Monto);
 
         venta.Estado = cobrado >= venta.Total - venta.CreditoAplicado ? "pagado"
             : cobrado > 0 ? "cobrado_parcial"
@@ -31,7 +31,7 @@ public class VentaService(KimarDbContext db, StockService stockSvc)
 
     public string CalcularEstado(decimal total, IEnumerable<Cobranza> cobranzas)
     {
-        var cobrado = cobranzas.SelectMany(c => c.Imputaciones).Sum(i => i.Monto);
+        var cobrado = cobranzas.SelectMany(c => c.Imputaciones).Where(i => i.RevertidaEn == null).Sum(i => i.Monto);
         return cobrado >= total ? "pagado"
             : cobrado > 0 ? "cobrado_parcial"
             : "debe";
@@ -118,7 +118,7 @@ public class VentaService(KimarDbContext db, StockService stockSvc)
         var nuevoTotal = neto + iva;
 
         // ── Validaciones de importes e imputaciones ──
-        var totalCobrado = venta.Cobranzas.SelectMany(c => c.Imputaciones).Sum(i => i.Monto);
+        var totalCobrado = venta.Cobranzas.SelectMany(c => c.Imputaciones).Where(i => i.RevertidaEn == null).Sum(i => i.Monto);
         if (nuevoTotal < totalCobrado) return new(false, "El total no puede ser menor a lo ya cobrado.");
         if (venta.ClienteId != req.ClienteId && totalCobrado > 0) return new(false, "No se puede cambiar el cliente de una venta con pagos.");
         var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Id == req.ClienteId && c.Activo);
