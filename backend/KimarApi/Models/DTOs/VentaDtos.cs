@@ -50,7 +50,7 @@ public record VentaDto(
     DateTime? FechaEntregado,
     string MedioEnvio,
     bool EmitirFactura = false, decimal Iva = 0, decimal CreditoAplicado = 0, string? EstadoFiscal = null, int DiasPlazoPago = 15, TimeOnly? HoraEntregaDesde = null, TimeOnly? HoraEntregaHasta = null, string? DireccionEntrega = null,
-    string EstadoComercial = "vigente", DateTime? AnuladaEn = null, string? EstadoAnulacionFiscal = null);
+    string EstadoComercial = "vigente", DateTime? AnuladaEn = null, string? EstadoAnulacionFiscal = null, bool FacturaDisponible = false, DateOnly? Vencimiento = null);
 
 public record ItemVentaRequest(
     Guid ProductoId,

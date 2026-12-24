@@ -11,6 +11,10 @@ export function canGestionarClientes(rol?: Rol): boolean {
   return canManageData(rol) || rol === 'encargado'
 }
 
+export function canAnularVenta(rol?: Rol): boolean {
+  return canManageData(rol) || rol === 'encargado'
+}
+
 export function canCrearVenta(rol?: Rol): boolean {
   return canManageData(rol) || rol === 'encargado'
 }

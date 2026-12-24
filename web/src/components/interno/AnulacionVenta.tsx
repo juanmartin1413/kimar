@@ -107,10 +107,10 @@ function Formulario({ venta, revision: r, lineas, cerrar }: { venta: Venta; revi
 }
 
 export function VentaHistorica({ id }: { id: string }) {
-  const { canManageData, isEncargado, isAdmin } = useAuth()
+  const { canManageData, canAnularVenta, isAdmin } = useAuth()
   const { refresh } = useData()
   const venta = useApiQuery<Venta>('/api/ventas/' + id)
-  const q = useApiQuery<Detalle>(venta.data?.anuladaEn && !isEncargado ? '/api/ventas/' + id + '/anulacion' : null)
+  const q = useApiQuery<Detalle>(venta.data?.anuladaEn ? '/api/ventas/' + id + '/anulacion' : null)
   const [resolver, setResolver] = useState(false)
   const [error, setError] = useState('')
   const v = venta.data, a = q.data
@@ -147,7 +147,7 @@ export function VentaHistorica({ id }: { id: string }) {
         {a.historial.map((h,i) => <details key={i}><summary>{new Date(h.fecha).toLocaleString('es-AR')} · {h.nota}</summary>
           {h.destinos.map((d,j) => <p key={j}>{a.lineas.find(l => l.productoId === d.productoId && l.calidadId === d.calidadId)?.nombre} · Reingreso {d.reingresa} · Pérdida {d.perdida}</p>)}
         </details>)}
-        {canManageData && a.lineas.some(l => l.pendiente > 0) && (resolver ? <Formulario venta={v} lineas={a.lineas} cerrar={() => setResolver(false)} /> : <button className={boton} onClick={() => setResolver(true)}>Registrar devolución o pérdida</button>)}
+        {canAnularVenta && a.lineas.some(l => l.pendiente > 0) && (resolver ? <Formulario venta={v} lineas={a.lineas} cerrar={() => setResolver(false)} /> : <button className={boton} onClick={() => setResolver(true)}>Registrar devolución o pérdida</button>)}
       </section>
       {canManageData && <><AdjuntosVenta ventaId={id} lectura /><AdjuntosPago pagoId={id} anulacion /><ComprobantesFiscales ventaId={id} onFiscalChange={q.retry} /></>}
     </>}

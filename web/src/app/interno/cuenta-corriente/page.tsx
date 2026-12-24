@@ -9,79 +9,61 @@ import { QueryState, useApiQuery } from '@/components/interno/QueryState'
 import { useData } from '@/contexts/DataContext'
 import { Cliente, Venta } from '@/lib/types'
 import { formatPesoFiscal as formatPeso, formatFecha } from '@/lib/format'
-import { saldoVenta, saldoCliente, ventasConSaldo } from '@/lib/cuentaCorriente'
-import { cn } from '@/lib/utils'
-import { ChevronDown, ChevronRight } from 'lucide-react'
-
-type EstadoBadge = 'debe' | 'cobrado_parcial' | 'pagado'
-
-const estadoConfig: Record<EstadoBadge, { label: string; className: string }> = {
-  debe: { label: 'DEBE', className: 'bg-red-100 text-red-700' },
-  cobrado_parcial: { label: 'PARCIAL', className: 'bg-orange-100 text-orange-700' },
-  pagado: { label: 'PAGADO', className: 'bg-green-100 text-green-700' },
-}
-
-function VentaRow({ venta }: { venta: Venta }) {
-  const [expanded, setExpanded] = useState(false)
-  const cfg = estadoConfig[venta.estado]
-
-  return (
-    <>
-      <tr
-        className={cn(
-          'border-b border-[oklch(0.93_0.01_240)] cursor-pointer hover:bg-[oklch(0.98_0.005_240)] transition-colors',
-          venta.estado === 'debe' && 'bg-red-50/40',
-          venta.estado === 'cobrado_parcial' && 'bg-orange-50/40',
-        )}
-        onClick={() => setExpanded(!expanded)}
-      >
-        <td className="py-3 px-4">
-          <div className="flex items-center gap-2">
-            {expanded ? <ChevronDown className="w-4 h-4 text-[oklch(0.5_0.04_240)]" /> : <ChevronRight className="w-4 h-4 text-[oklch(0.5_0.04_240)]" />}
-            <span className="text-sm text-[oklch(0.45_0.04_240)]">{formatFecha(venta.fechaEntrega)}</span>
-          </div>
-        </td>
-        <td className="py-3 px-4 text-sm text-[oklch(0.45_0.04_240)]">{venta.nroRemito ?? '—'}</td>
-        <td className="py-3 px-4 text-sm text-[oklch(0.45_0.04_240)]">{venta.nroFactura ?? '—'}</td>
-        <td className="py-3 px-4 font-semibold text-[oklch(0.25_0.06_240)] tabular-nums">{formatPeso(saldoVenta(venta))}</td>
-        <td className="py-3 px-4">
-          <span className={cn('text-xs font-semibold px-2.5 py-1 rounded-full', cfg.className)}>{cfg.label}</span>
-        </td>
-        <td className="py-3 px-4 text-sm text-[oklch(0.5_0.04_240)]">{venta.observaciones ?? '—'}</td>
-      </tr>
-      {expanded && (
-        <tr className="bg-[oklch(0.97_0.01_240)]">
-          <td colSpan={6} className="px-8 py-3">
-            <div className="text-xs text-[oklch(0.35_0.06_240)] space-y-1">
-              <p className="font-semibold mb-2">Ítems:</p>
-              {venta.items.map(item => (
-                <div key={item.id} className="flex justify-between">
-                  <span>{item.cantidad} kg × {item.descripcion}</span>
-                  <span className="tabular-nums">{formatPeso(item.precioUnitario)}/kg = {formatPeso(item.subtotal)}</span>
-                </div>
-              ))}
-              {venta.cobranzas.length > 0 && (
-                <>
-                  <p className="font-semibold mt-3 mb-1">Compromisos y pagos:</p>
-                  {venta.cobranzas.map(c => (
-                    <div key={c.id} className="flex justify-between">
-                      <span>{formatFecha(c.fecha)} — {c.formaPago ? `${c.formaPago} — ` : ''}{estadoConfig[c.estado as EstadoBadge]?.label ?? c.estado}</span>
-                      <span className="tabular-nums">{formatPeso(c.monto)}</span>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-          </td>
-        </tr>
-      )}
-    </>
-  )
-}
-
+import { api } from '@/lib/api'
+import { downloadRemito } from '@/lib/remitoPdf'
+import { PdfButton } from '@/components/interno/PdfButton'
 import { Externa, Grupo, externasUrl, gruposUrl } from '@/lib/deudas'
 import { GruposCobranza } from '@/components/interno/GruposCobranza'
-import { DeudaDetalle } from '@/components/interno/DeudaDetalle'
+import { saldoVenta, saldoCliente, MovimientoCuenta, estadoMovimiento, movimientosCuenta, origenCuenta } from '@/lib/cuentaCorriente'
+
+const colorOrigen = {
+  manual: 'bg-orange-100 text-orange-900',
+  libre: 'bg-purple-100 text-purple-900',
+  venta: 'bg-blue-100 text-blue-900',
+}
+
+function Movimiento({ m, gestion }: { m: MovimientoCuenta; gestion: boolean }) {
+  const [ocupado, setOcupado] = useState(false)
+  const [error, setError] = useState('')
+  const { venta, externa } = m
+  const estado = estadoMovimiento(m)
+  const datos = externa?.datos
+  async function descargar(accion: () => Promise<void>) {
+    setOcupado(true)
+    setError('')
+    try { await accion() }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo descargar el documento.') }
+    finally { setOcupado(false) }
+  }
+  return <div className="flex flex-wrap items-start gap-3 border-b p-4 text-sm">
+    <details className="min-w-0 flex-auto basis-96">
+      <summary className="cursor-pointer leading-7">
+        <span className={'rounded-full px-2 py-1 text-xs font-semibold ' + colorOrigen[m.origen]}>{origenCuenta[m.origen]}</span>
+        {' '}{formatFecha(m.fecha)}
+        {m.remito && ' · Rem. ' + m.remito}{m.factura && ' · FC ' + m.factura}
+        {' · Vence '}{m.vence ? formatFecha(m.vence) : '—'}
+        {' · '}<strong className={m.saldo > 0 ? 'text-red-800' : 'text-slate-600'}>{estado} · {formatPeso(m.saldo)}</strong>
+      </summary>
+      <div className="mt-3 space-y-2 break-words">
+        {venta?.items.map(item => <p key={item.id}>{item.descripcion} · {item.cantidad} × {formatPeso(item.precioUnitario)} = {formatPeso(item.subtotal)}</p>)}
+        {datos?.items.map((item,k) => <p key={k}>{item.descripcion} · {item.cantidad} {item.unidad} × {formatPeso(item.precio)}</p>)}
+        <p>Total original {formatPeso(m.total)} {datos?.emisor}</p>
+        {datos?.factura && datos.factura !== m.factura && <p>FC externa {datos.factura}</p>}
+        <p>{venta?.observaciones || datos?.observaciones} {datos?.motivo}</p>
+        {m.credito > 0 && <p>Crédito aplicado · {formatPeso(m.credito)}</p>}
+        {m.pagos.map((p,k) => <p key={k}>{p.historico ? 'Pago histórico' : 'Pago'} · {formatFecha(p.fecha)} · {p.formaPago} · {formatPeso(p.monto)}</p>)}
+        {venta?.cobranzas.filter(c => c.estado === 'pendiente').map(c => <p key={c.id}>Compromiso · {formatFecha(c.fecha)} · {formatPeso(c.monto)}</p>)}
+        {gestion && externa?.editable && !m.anulada && <Link className="text-blue-800 underline" href={'/interno/cobranzas/deuda?id='+m.id}>Corregir deuda</Link>}
+        {gestion && externa && m.saldo > 0 && <Link className="ml-4 text-blue-800 underline" href={'/interno/cobranzas/nueva?compromisoId='+m.id}>Cobrar</Link>}
+      </div>
+    </details>
+    {venta && m.remito?.trim() && <PdfButton disabled={ocupado} onClick={() => descargar(() => downloadRemito(venta))}>Remito PDF</PdfButton>}
+    {(venta?.facturaDisponible || externa?.facturaDisponible) && <PdfButton disabled={ocupado} onClick={() => descargar(() =>
+      api.download((venta ? '/api/ventas' : externasUrl) + '/' + m.id + '/factura/pdf', 'FC-A-' + m.factura + '.pdf')
+    )}>Factura PDF</PdfButton>}
+    {error && <p role="alert" className="w-full text-red-800">{error}</p>}
+  </div>
+}
 
 function ClienteCard({ cliente, ventas, externas, vendedorNombre, saldoAFavor, pendienteRecepcion }: { externas: Externa[]; cliente: Cliente; ventas: Venta[]; vendedorNombre: string; saldoAFavor: number; pendienteRecepcion: number }) {
   const { canManageData } = useAuth()
@@ -107,34 +89,20 @@ function ClienteCard({ cliente, ventas, externas, vendedorNombre, saldoAFavor, p
         </div>
       </div>
 
-      {externas.map(d=><DeudaDetalle key={d.id} deuda={d} gestion={canManageData}/>)}
-      {ventas.length === 0 ? externas.length ? null : (
-        <div className="py-10 text-center text-sm text-[oklch(0.55_0.04_240)]">
-          Sin saldo pendiente
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-[oklch(0.97_0.01_240)] border-b border-[oklch(0.9_0.01_240)]">
-                <th className="text-left py-2.5 px-4 font-semibold text-[oklch(0.4_0.06_240)]">Fecha</th>
-                <th className="text-left py-2.5 px-4 font-semibold text-[oklch(0.4_0.06_240)]">Remito</th>
-                <th className="text-left py-2.5 px-4 font-semibold text-[oklch(0.4_0.06_240)]">Factura</th>
-                <th className="text-left py-2.5 px-4 font-semibold text-[oklch(0.4_0.06_240)]">Saldo</th>
-                <th className="text-left py-2.5 px-4 font-semibold text-[oklch(0.4_0.06_240)]">Estado</th>
-                <th className="text-left py-2.5 px-4 font-semibold text-[oklch(0.4_0.06_240)]">Observaciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ventas.map(v => (
-                <VentaRow key={v.id} venta={v} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {movimientosCuenta(ventas, externas).map(m => <Movimiento key={m.origen + m.id} m={m} gestion={canManageData} />)}
+      {!ventas.length && !externas.length && <p className="p-6 text-center text-sm">Sin movimientos</p>}
     </div>
   )
+}
+
+function agruparPorCliente<T extends { clienteId: string }>(lista: T[]) {
+  const grupos = new Map<string, T[]>()
+  for (const item of lista) {
+    const grupo = grupos.get(item.clienteId)
+    if (grupo) grupo.push(item)
+    else grupos.set(item.clienteId, [item])
+  }
+  return grupos
 }
 
 export default function CuentaCorrientePage() {
@@ -144,8 +112,9 @@ export default function CuentaCorrientePage() {
   const grupos = useApiQuery<Grupo[]>(canManageData?gruposUrl:null)
   const [grupo,setGrupo] = useState('')
   const miembros = grupos.data?.find(g=>g.id===grupo)?.clientes
-  const porCliente = (id:string) => externas.data?.filter(d=>d.clienteId===id)??[]
-  const query = useApiQuery<Venta[]>(isVendedor ? '/api/ventas?cuentaCorriente=true' : null)
+  const externasPorCliente = agruparPorCliente(externas.data ?? [])
+  const porCliente = (id: string) => externasPorCliente.get(id) ?? []
+  const query = useApiQuery<Venta[]>('/api/ventas?cuentaCorriente=true&comercial=todas')
   const resumen = useApiQuery<{clienteId:string;saldoAFavor:number;pendienteRecepcion:number}[]>('/api/saldos-cliente/resumen')
   const extra = (id:string) => resumen.data?.find(r=>r.clienteId===id)
   const vendedorId = data.vendedores.find(v => v.usuarioId === usuario?.id)?.id
@@ -153,9 +122,8 @@ export default function CuentaCorrientePage() {
     ? data.clientes.filter(c => !!vendedorId && c.vendedorId === vendedorId)
     : data.clientes
   const clientesIds = new Set(clientesVisibles.map(c => c.id))
-  const ventasVisibles = isVendedor
-    ? (query.data || []).filter(v => clientesIds.has(v.clienteId))
-    : data.ventas
+  const ventasVisibles = (query.data || []).filter(v => clientesIds.has(v.clienteId))
+  const ventasPorCliente = agruparPorCliente(ventasVisibles)
   const [search, setSearch] = useState('')
   const [vendedorFilter, setVendedorFilter] = useState('')
   const [mostrarTodos, setMostrarTodos] = useState(false)
@@ -164,7 +132,7 @@ export default function CuentaCorrientePage() {
     return data.vendedores.find(v => v.id === vendedorId)?.nombre ?? '—'
   }
 
-  const saldoLocal = (id:string) => saldoCliente(ventasVisibles,id) + porCliente(id).reduce((s,d)=>s+d.saldo,0) - (extra(id)?.saldoAFavor||0)
+  const saldoLocal = (id:string) => saldoCliente(ventasPorCliente.get(id) ?? [],id) + porCliente(id).reduce((s,d)=>s+d.saldo,0) - (extra(id)?.saldoAFavor||0)
   const totalGeneral = (externas.data??[]).filter(d=>clientesIds.has(d.clienteId)).reduce((s,d)=>s+d.saldo,0)
     - (grupos.data??[]).reduce((s,g)=>s+g.saldoAFavor,0) + ventasVisibles.reduce((s, v) => s + saldoVenta(v), 0) - (resumen.data || []).filter(r=>clientesIds.has(r.clienteId)).reduce((s,r)=>s+r.saldoAFavor,0)
 
@@ -174,7 +142,7 @@ export default function CuentaCorrientePage() {
     .filter(c => !search || c.nombre.toLowerCase().includes(search.toLowerCase()))
     .map(cliente => ({
       cliente,
-      ventas: ventasConSaldo(ventasVisibles, cliente.id),
+      ventas: ventasPorCliente.get(cliente.id) ?? [],
       saldo: saldoLocal(cliente.id),
       pendiente: extra(cliente.id)?.pendienteRecepcion || 0,
     }))
@@ -183,7 +151,7 @@ export default function CuentaCorrientePage() {
 
   if (externas.loading || externas.error || grupos.loading || grupos.error) return <QueryState loading={externas.loading||grupos.loading} error={externas.error||grupos.error} retry={()=>{externas.retry();grupos.retry()}}/>
   if (resumen.loading || resumen.error) return <QueryState loading={resumen.loading} error={resumen.error} retry={resumen.retry} />
-  if (isVendedor && (query.loading || query.error)) return <QueryState loading={query.loading} error={query.error} retry={query.retry} />
+  if (query.loading || query.error) return <QueryState loading={query.loading} error={query.error} retry={query.retry} />
 
   return (
     <div className="space-y-6">

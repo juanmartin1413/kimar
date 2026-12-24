@@ -35,7 +35,7 @@ export default function EditarVentaPage() {
 
 function EditVentaForm({ ventaId }: { ventaId: string }) {
   const { data, updateVentaCompleta, updateVentaDatos, getCalidadesDelProducto } = useData()
-  const { isAdmin, canManageData } = useAuth()
+  const { isAdmin, canManageData, canAnularVenta } = useAuth()
   const router = useRouter()
   const venta = data.ventas.find(v => v.id === ventaId)!
 
@@ -212,7 +212,7 @@ function EditVentaForm({ ventaId }: { ventaId: string }) {
         </div>
       </div>
 
-      {canManageData && <AnularVenta venta={venta} bloqueada={saving || itemsCambiaron || nroRemito !== (venta.nroRemito ?? "") || nroFactura !== (venta.nroFactura ?? "") || observaciones !== (venta.observaciones ?? "")} alAbrir={setAnulando} />}
+      {canAnularVenta && <AnularVenta venta={venta} bloqueada={saving || itemsCambiaron || nroRemito !== (venta.nroRemito ?? "") || nroFactura !== (venta.nroFactura ?? "") || observaciones !== (venta.observaciones ?? "")} alAbrir={setAnulando} />}
       <form hidden={anulando} onSubmit={handleSubmit} className="space-y-5">
         {/* Datos principales */}
         <div className="bg-white rounded-xl border border-[oklch(0.9_0.01_240)] shadow-sm p-6 space-y-4">

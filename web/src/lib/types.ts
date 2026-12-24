@@ -122,6 +122,8 @@ export interface Cobranza {
 }
 
 export interface Venta {
+  facturaDisponible?: boolean
+  vencimiento?: string
   estadoComercial?: "vigente" | "anulada"
   anuladaEn?: string
   estadoAnulacionFiscal?: string

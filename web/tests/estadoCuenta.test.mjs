@@ -50,3 +50,44 @@ test('Un cliente al día tiene un estado de cuenta de una página', () => {
   assert.equal(pdf.getNumberOfPages(), 1)
   assert.ok(pdf.output().includes('Saldo neto'))
 })
+
+test('Orden común, vencimientos, historial y desglose de pagos sin duplicar saldos', () => {
+  const { movimientosCuenta, estadoMovimiento } = require('../src/lib/cuentaCorriente.ts')
+  const venta = { ...estado.ventas[0], id: 'venta', total: 10000000, cobranzas: [
+    { estado: 'pendiente', monto: 5000000, fecha: '2026-12-25' },
+    { estado: 'cobrado', fecha: '2026-12-16', formaPago: 'transferencia', monto: 5000000 },
+  ] }
+  const libre = { ...estado.externas[0], id: 'fc', origen: 'libre', saldo: 100,
+    datos: { ...estado.externas[0].datos, fechaOperacion: '2026-12-17',
+      historicos: [{ fecha: '2026-12-17', formaPago: 'efectivo', monto: 50 }] },
+    pagos: [{ fecha: '2026-12-18', formaPago: 'cheque', monto: 100 }] }
+  const cuenta = { ...estado, ventas: [venta, { ...venta, id: 'anulada', anuladaEn: '2026-12-18' },
+    { ...venta, id: 'pagada', total: 5000000 }], externas: [estado.externas[0], libre] }
+  const lista = movimientosCuenta(cuenta.ventas, cuenta.externas)
+  assert.deepEqual(lista.map(estadoMovimiento), ['Parcial','Anulada','Pagada','Parcial','Pendiente'])
+  const datos = prepararEstadoCuenta(cuenta)
+  assert.deepEqual(datos.filas.map(f => f.columnas[0]), ['17/12/2026','15/12/2026','14/12/2026'])
+  assert.equal(datos.filas[1].columnas[5], '25/12/2026')
+  assert.equal(datos.saldoTotal, 5000350)
+  assert.match(datos.filas[0].detalle.join(' '), /Pago histórico.*efectivo.*cheque/)
+  assert.match(datos.filas[1].detalle.join(' '), /10\.000\.000,00.*transferencia.*5\.000\.000,00.*Saldo pendiente.*5\.000\.000,00/)
+  for (const doc of [crearPdf(datos).output(), buildEstadoCuentaHTML(cuenta)]) {
+    assert.ok(doc.indexOf('Factura libre') < doc.indexOf('Venta por sistema'))
+    assert.ok(doc.includes('transferencia') && doc.includes('cheque'))
+  }
+})
+
+test('Un pago por línea aunque una sola operación ocupe varias páginas', () => {
+  const pagos = Array.from({ length: 90 }, (_, i) => ({
+    fecha: '2026-12-18', formaPago: 'medio-' + String(i).padStart(3, '0'), monto: 1,
+  }))
+  const externa = { ...estado.externas[0], pagos, saldo: 160, nroFactura: '00001-00000042' }
+  const datos = prepararEstadoCuenta({ ...estado, ventas: [], externas: [externa] })
+  assert.equal(datos.saldoTotal, 160)
+  assert.equal(datos.filas.length, 1)
+  const pdf = crearPdf(datos)
+  assert.ok(pdf.getNumberOfPages() > 1)
+  const output = pdf.output()
+  assert.equal(output.match(/medio-\d{3}/g).length, pagos.length)
+  assert.ok(output.indexOf('medio-089') < output.indexOf('Saldo neto'))
+})

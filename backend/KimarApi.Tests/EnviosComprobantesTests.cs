@@ -98,10 +98,13 @@ public class EnviosComprobantesTests
         await migrator.MigrateAsync();
         f.Db.ChangeTracker.Clear();
         var fake = new Correo { Aceptar = true };
-        var service = new EnviosComprobantes(f.Db, f.Config, fake, new Reloj(), NullLogger<EnviosComprobantes>.Instance);
+        var reloj = new Reloj();
+        var service = new EnviosComprobantes(f.Db, f.Config, fake, reloj, NullLogger<EnviosComprobantes>.Instance);
         await service.ProcesarAsync(c.Id, default);
         Assert.AreEqual(3, fake.Mensajes.Single().Adjuntos.Count);
         var copia = new SolicitarEnvio(Guid.NewGuid(), pendiente.Email!, pendiente.Id, IncluirCbu: false);
+        // La copia debe ser posterior al original, sin desempatar por un GUID aleatorio.
+        reloj.Hora = reloj.Hora.AddSeconds(1);
         await service.SolicitarAsync(c.Id, copia, f.User, default);
         f.Db.ChangeTracker.Clear();
         await service.ProcesarAsync(c.Id, default);

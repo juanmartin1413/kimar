@@ -15,7 +15,7 @@ namespace KimarApi.Controllers;
 [ApiController]
 [Route("api/cobranzas")]
 [Authorize(Roles = Roles.Comercial)]
-public class CobranzasController(KimarDbContext db, VentaService ventaSvc) : ControllerBase
+public class CobranzasController(KimarDbContext db, VentaService ventaSvc, FiscalConfig? config = null) : ControllerBase
 {
     private IQueryable<Cobranza> Consulta() {
         var query = db.Cobranzas.Where(c => c.Venta == null || c.Venta.AnuladaEn == null).Include(c => c.FacturaLibre).Include(c => c.Cliente).Include(c => c.Venta)
@@ -57,12 +57,28 @@ public class CobranzasController(KimarDbContext db, VentaService ventaSvc) : Con
                 pagos = c.Imputaciones.Where(i => i.RevertidaEn == null).Select(i => new { id = i.PagoId, fecha = i.Pago.Fecha, monto = i.Monto, formaPago = i.Pago.FormaPago }) }) });
     }
 
+    // Autorizar por la cartera de la deuda y resolver siempre el vínculo fiscal actual.
+    [HttpGet("externas/{id:guid}/factura/pdf")]
+    public async Task<IActionResult> FacturaLibre(Guid id)
+    {
+        var factura = await Consulta().AsNoTracking()
+            .Where(c => c.Id == id && c.DetalleExterno != null && c.FacturaLibreId != null)
+            .Select(c => c.FacturaLibre).SingleOrDefaultAsync();
+        if (factura is not { Origen: "libre", Tipo: 1, Estado: "autorizado" }) return NotFound();
+        if (!DocumentosCuenta.Disponible(factura, config))
+            return Conflict(new { error = "El PDF todavía no está disponible." });
+        Response.Headers.CacheControl = "private, no-store";
+        return PhysicalFile(Path.GetFullPath(Path.Combine(config!.StorageRoot, factura.RutaPdf!)),
+            "application/pdf", $"FC-A-{factura.PuntoVenta:D5}-{factura.Numero:D8}.pdf");
+    }
+
     [HttpGet("externas")]
     public async Task<IActionResult> Externas(Guid? clienteId = null)
     {
         var lista = await Consulta().AsNoTracking().Where(c => c.DetalleExterno != null && (!clienteId.HasValue || c.ClienteId == clienteId))
             .OrderByDescending(c => c.FechaOperacion).ToListAsync();
         return Ok(lista.Select(c => new {
+            facturaDisponible = DocumentosCuenta.Disponible(c.FacturaLibre, config),
             c.Id, c.FacturaLibreId, c.RevisionId, c.ClienteId, clienteNombre = c.Cliente.Nombre, c.Estado,
             origen = CobranzaRules.Origen(c), nroFactura = CobranzaRules.Factura(c),
             datos = FiscalRules.Deserialize<CargaDeuda>(c.DetalleExterno!),

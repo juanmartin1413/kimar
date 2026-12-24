@@ -58,20 +58,21 @@ public class RecepcionesPagoController(KimarDbContext db) : ControllerBase
     {
         if (req.OperacionId == Guid.Empty || req.Fecha == default || req.Fecha > ComisionService.Hoy || req.Monto <= 0 || req.Monto != decimal.Round(req.Monto, 2) || req.Monto > 9999999999999999.99m || req.FormaPago is not ("efectivo" or "cheque" or "transferencia") || req.Observaciones?.Length > 500) return BadRequest(new { error = "Revisá fecha, importe y medio de pago." });
         var entradas = req.Archivos ?? (req.Foto == null ? new List<RecepcionFoto>() : [req.Foto]);
-        if (req.Archivos != null && req.Foto != null || entradas.Count > 10) return BadRequest(new { error = "Adjuntá hasta 10 fotos." });
+        if (req.Archivos != null && req.Foto != null || entradas.Count > 10) return BadRequest(new { error = "Adjuntá hasta 10 archivos." });
         var archivos = new List<RecepcionPagoArchivo>();
         foreach (var entrada in entradas) {
             byte[] foto;
-            if (entrada.ContentType is not ("image/jpeg" or "image/png" or "image/webp") || entrada.ContenidoBase64.Length > 11200000) return BadRequest(new { error = "Adjuntá una foto JPG, PNG o WebP de hasta 8 MB." });
-            try { foto = Convert.FromBase64String(entrada.ContenidoBase64); } catch (FormatException) { return BadRequest(new { error = "Foto inválida." }); }
+            if (entrada.ContentType is not ("application/pdf" or "image/jpeg" or "image/png" or "image/webp") || string.IsNullOrEmpty(entrada.ContenidoBase64) || entrada.ContenidoBase64.Length > 11200000) return BadRequest(new { error = "Adjuntá PDF, JPG, PNG o WebP de hasta 8 MB." });
+            try { foto = Convert.FromBase64String(entrada.ContenidoBase64); } catch (FormatException) { return BadRequest(new { error = "Archivo inválido." }); }
             var valida = entrada.ContentType switch {
+                "application/pdf" => foto.AsSpan().StartsWith("%PDF-"u8) && foto.AsSpan().LastIndexOf("%%EOF"u8) > 5,
                 "image/jpeg" => foto.Length > 3 && foto[0] == 255 && foto[1] == 216 && foto[2] == 255,
                 "image/png" => foto.Length > 8 && foto.AsSpan(0, 8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}),
                 "image/webp" => foto.Length > 12 && System.Text.Encoding.ASCII.GetString(foto, 0, 4) == "RIFF" && System.Text.Encoding.ASCII.GetString(foto, 8, 4) == "WEBP",
                 _ => false
             };
-            if (!valida) return BadRequest(new { error = "El contenido no corresponde a una imagen admitida." });
-            if (foto.Length == 0 || foto.Length > 8 * 1024 * 1024) return BadRequest(new { error = "Foto inválida o demasiado grande." });
+            if (!valida) return BadRequest(new { error = "El contenido no corresponde a un archivo admitido." });
+            if (foto.Length == 0 || foto.Length > 8 * 1024 * 1024) return BadRequest(new { error = "Archivo inválido o demasiado grande." });
             archivos.Add(new RecepcionPagoArchivo { Orden = archivos.Count, ContentType = entrada.ContentType, Contenido = foto });
         }
         await using var tx = await db.Database.BeginTransactionAsync(); await Bloquear();

@@ -16,7 +16,7 @@ namespace KimarApi.Controllers;
 [ApiController]
 [Route("api/ventas")]
 [Authorize]
-public class VentasController(KimarDbContext db, StockService stockSvc, VentaService ventaSvc, FacturacionService fiscalSvc) : ControllerBase
+public class VentasController(KimarDbContext db, StockService stockSvc, VentaService ventaSvc, FacturacionService fiscalSvc, FiscalConfig? config = null) : ControllerBase
 {
     [HttpGet]
     [Authorize(Roles = Roles.Comercial)]
@@ -40,14 +40,16 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
                 : query.Where(v => v.VendedorId == vendedor.Id);
         }
 
-        if (cuentaCorriente || comercial == "vigente") query = query.Where(v => v.AnuladaEn == null);
+        if (comercial == "vigente") query = query.Where(v => v.AnuladaEn == null);
         else if (comercial == "anulada") query = query.Where(v => v.AnuladaEn != null);
         else if (comercial != "todas") return BadRequest();
         if (estado is not null) query = query.Where(v => v.Estado == estado);
         if (clienteId.HasValue) query = query.Where(v => v.ClienteId == clienteId);
 
         var list = await query.OrderByDescending(v => v.FechaCreacion).ToListAsync();
-        return Ok(list.Select(Map));
+        return Ok(list.Select(v => cuentaCorriente
+            ? Map(v) with { FacturaDisponible = DocumentosCuenta.Disponible(DocumentosCuenta.FacturaVenta(v), config) }
+            : Map(v)));
     }
 
     [HttpGet("{id}")]
@@ -265,5 +267,6 @@ public class VentasController(KimarDbContext db, StockService stockSvc, VentaSer
         v.EstadoEntrega, v.RepartidorId, v.Repartidor?.Nombre, v.FechaEntregado, v.MedioEnvio,
         v.EmitirFactura, v.Iva, v.CreditoAplicado,
         v.Comprobantes.OrderByDescending(c => c.FechaCreacion).FirstOrDefault()?.Estado, v.DiasPlazoPago, v.HoraEntregaDesde, v.HoraEntregaHasta, v.DireccionEntrega,
-        v.AnuladaEn == null ? "vigente" : "anulada", v.AnuladaEn, v.AnuladaEn == null ? null : AnulacionService.EstadoFiscal(v));
+        v.AnuladaEn == null ? "vigente" : "anulada", v.AnuladaEn, v.AnuladaEn == null ? null : AnulacionService.EstadoFiscal(v),
+        Vencimiento: v.Cobranzas.Select(c => (DateOnly?)c.Fecha).Min() ?? v.FechaEntrega.AddDays(v.DiasPlazoPago));
 }

@@ -3,7 +3,7 @@ import { useAvisosPago } from '@/components/interno/AvisosPago'
 
 import { RecepcionAcciones, RecepcionEstado } from '@/components/interno/RecepcionAcciones'
 import { X, RefreshCw, Plus, Search } from 'lucide-react'
-import { FotosRecepcion } from '@/components/interno/FotosRecepcion'
+import { FotosRecepcion, PdfGuardado } from '@/components/interno/FotosRecepcion'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
@@ -13,6 +13,7 @@ import { today, formatFecha } from '@/lib/format'
 import { comprimirImagen, fileABase64 } from '@/lib/imagen'
 import { QueryState, useApiQuery } from '@/components/interno/QueryState'
 
+type Adjunto = { contentType: string; contenidoBase64: string }
 type Recepcion = { clienteId?:string; grupoId?:string; pagoAnulado?:boolean; id:string; numero:number; clienteNombre:string; receptorId:string; receptorNombre:string; fecha:string; hora?:string; monto:number; formaPago:string; estado:string; confirmado?:string; confirmadorNombre?:string; anuladorNombre?:string; anulado?:string; motivoAnulacion?:string; observaciones?:string; tieneFoto:boolean }
 type Lista = { items:Recepcion[]; total:number; importe:number; pendienteGeneral:number; medios:{medio:string;importe:number}[]; receptores:{id:string;nombre:string}[] }
 
@@ -27,7 +28,7 @@ export default function RecepcionPagosPage() {
  const {usuario,canManageData}=useAuth(); const {data}=useData()
  const grupos = useApiQuery<Grupo[]>(canManageData?gruposUrl:null)
  const [estado,setEstado]=useState('pendiente'); const [cliente,setCliente]=useState(''); const [medio,setMedio]=useState(''); const [desde,setDesde]=useState(''); const [hasta,setHasta]=useState(''); const [receptor,setReceptor]=useState(''); const [numero,setNumero]=useState(''); const [confirmador,setConfirmador]=useState(''); const [pagina,setPagina]=useState(1); const [revision,setRevision]=useState(0)
- const [nuevo,setNuevo]=useState(false); const [detalle,setDetalle]=useState<Recepcion|null>(null);  const [motivo,setMotivo]=useState(''); const [fotoUrls,setFotoUrls]=useState<string[]>([]); const [error,setError]=useState(''); const [busy,setBusy]=useState(false); const gate=useRef(false)
+ const [nuevo,setNuevo]=useState(false); const [detalle,setDetalle]=useState<Recepcion|null>(null);  const [motivo,setMotivo]=useState(''); const [adjuntos,setAdjuntos]=useState<Adjunto[]>([]); const [error,setError]=useState(''); const [busy,setBusy]=useState(false); const gate=useRef(false)
  const [form,setForm]=useState({clienteId:'',fecha:today(),hora:horaActual(),monto:'',formaPago:'efectivo',observaciones:''}); const [fotos,setFotos]=useState<File[]>([]); const pending=useRef<object|null>(null); const [incierto,setIncierto]=useState(false)
  useEffect(()=>{if(nuevo||detalle)(()=>{const el=document.getElementById(nuevo?'nueva-recepcion':'detalle-recepcion');const main=el?.closest('main');if(el&&main)main.scrollTo({top:main.scrollTop+el.getBoundingClientRect().top-main.getBoundingClientRect().top,behavior:'smooth'})})()},[nuevo,detalle])
  const [filtros,setFiltros]=useState("estado=pendiente")
@@ -36,9 +37,19 @@ export default function RecepcionPagosPage() {
  function limpiar(){setEstado("pendiente");setCliente("");setMedio("");setDesde("");setHasta("");setReceptor("");setNumero("");setConfirmador("");setPagina(1);setFiltros("estado=pendiente");setRevision(n=>n+1)}
  const query=useApiQuery<Lista>(base+'?'+filtros+'&pagina='+pagina,revision)
  async function ejecutar(action:()=>Promise<void>){if(gate.current)return;gate.current=true;setBusy(true);setError('');try{await action()}catch(e){setError(e instanceof Error?e.message:'No se pudo completar la operación.')}finally{gate.current=false;setBusy(false)}}
- async function abrir(r:Recepcion){await ejecutar(async()=>{setNuevo(false);setMotivo('');setFotoUrls([]);setDetalle(await api.get<Recepcion>(base+'/'+r.id));const archivos=await api.get<{id:string}[]>(base+'/'+r.id+'/archivos');const urls=await Promise.all(archivos.map(async a=>{const f=await api.get<{contentType:string;contenidoBase64:string}>(base+'/'+r.id+'/archivos/'+a.id);return `data:${f.contentType};base64,${f.contenidoBase64}`}));setFotoUrls(urls)})}
- async function guardar(){await ejecutar(async()=>{if(!pending.current){const archivos=[];for(const foto of fotos){const f=await comprimirImagen(foto);if(f.size>8*1024*1024)throw new Error('La foto supera los 8 MB.');archivos.push({contentType:f.type,contenidoBase64:await fileABase64(f)})}pending.current={...form,...(grupos.data?.some(g=>g.id===form.clienteId)?{grupoId:form.clienteId,clienteId:'00000000-0000-0000-0000-000000000000'}:{}),monto:Number(form.monto),operacionId:crypto.randomUUID(),foto:null,archivos,hora:form.hora+':00'}}
- try{await api.post<Recepcion>(base,pending.current);setFotoUrls((pending.current as {archivos:{contentType:string;contenidoBase64:string}[]}).archivos.map(a=>`data:${a.contentType};base64,${a.contenidoBase64}`));pending.current=null;setIncierto(false);setNuevo(false);setDetalle(null);setRevision(n=>n+1);setForm({clienteId:'',fecha:today(),hora:horaActual(),monto:'',formaPago:'efectivo',observaciones:''});setFotos([])}catch(e){if((e as {status?:number}).status && (e as {status:number}).status<500){pending.current=null;setIncierto(false)}else setIncierto(true);throw e}})}
+ async function abrir(r: Recepcion) {
+   await ejecutar(async () => {
+     setNuevo(false)
+     setMotivo('')
+     setAdjuntos([])
+     const ruta = base + '/' + r.id
+     setDetalle(await api.get<Recepcion>(ruta))
+     const archivos = await api.get<{ id: string }[]>(ruta + '/archivos')
+     setAdjuntos(await Promise.all(archivos.map(a => api.get<Adjunto>(ruta + '/archivos/' + a.id))))
+   })
+ }
+ async function guardar(){await ejecutar(async()=>{if(!pending.current){const archivos=[];for(const foto of fotos){const f=foto.type==='application/pdf'?foto:await comprimirImagen(foto);if(f.size>8*1024*1024)throw new Error('El archivo supera los 8 MB.');archivos.push({contentType:f.type,contenidoBase64:await fileABase64(f)})}pending.current={...form,...(grupos.data?.some(g=>g.id===form.clienteId)?{grupoId:form.clienteId,clienteId:'00000000-0000-0000-0000-000000000000'}:{}),monto:Number(form.monto),operacionId:crypto.randomUUID(),foto:null,archivos,hora:form.hora+':00'}}
+ try{await api.post<Recepcion>(base,pending.current);setAdjuntos([]);pending.current=null;setIncierto(false);setNuevo(false);setDetalle(null);setRevision(n=>n+1);setForm({clienteId:'',fecha:today(),hora:horaActual(),monto:'',formaPago:'efectivo',observaciones:''});setFotos([])}catch(e){if((e as {status?:number}).status && (e as {status:number}).status<500){pending.current=null;setIncierto(false)}else setIncierto(true);throw e}})}
  async function confirmar(r:Recepcion){await ejecutar(async()=>{if(!window.confirm('¿Confirmar el ingreso de '+dinero(r.monto)+' a Kimar? La distribución se realizará luego en Cobranzas.'))return;const coincidencias=await avisos.verificarIngreso(r);if(!coincidencias)return;await api.post(base+'/'+r.id+'/confirmar',{coincidencias});setDetalle(null);setRevision(n=>n+1)})}
  function acciones(r:Recepcion, conDetalle=false, enFila=false){return <RecepcionAcciones enFila={enFila} busy={busy} documentos={canManageData||r.receptorId===usuario?.id} confirmar={canManageData&&r.estado==='pendiente'} anular={r.estado==='pendiente'&&(canManageData||r.receptorId===usuario?.id)} onDetalle={conDetalle?()=>abrir(r):undefined} onDescargar={()=>ejecutar(()=>api.download(base+'/'+r.id+'/pdf',`Kimar-RP-${r.numero}.pdf`))} onCompartir={()=>ejecutar(()=>api.share(base+'/'+r.id+'/pdf',`Kimar-RP-${r.numero}.pdf`))} onConfirmar={()=>confirmar(r)} onAnular={()=>{setAnulando(r);setMotivo('')}}/>}
  return <div className="space-y-5">{avisos.dialogo}
@@ -62,7 +73,9 @@ export default function RecepcionPagosPage() {
  <div className="self-start rounded-xl border border-slate-200 bg-slate-50 p-4"><h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Constancia y acciones</h3>{acciones(detalle)}<p className="mt-3 text-xs leading-relaxed text-slate-500">La constancia conserva el nombre de quien recibió el pago.</p></div></div>
  {detalle.motivoAnulacion&&<div className="mx-5 mb-5 rounded-lg border border-red-100 bg-red-50 p-4 text-sm text-red-800"><strong>Anulado por {detalle.anuladorNombre}</strong><p className="mt-1">{detalle.motivoAnulacion}</p></div>}
  {detalle.observaciones&&<div className="mx-5 mb-5 rounded-lg bg-slate-50 p-4"><p className="text-xs font-semibold text-slate-500">Observaciones</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{detalle.observaciones}</p></div>}
- {fotoUrls.length>0&&<div className="border-t border-slate-100 p-5"><h3 className="mb-3 text-sm font-semibold text-slate-700">Archivos adjuntos ({fotoUrls.length})</h3><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{fotoUrls.map((url,i)=><img key={i} src={url} alt={`Foto del pago ${i+1}`} className="h-56 w-full rounded-lg border border-slate-200 bg-slate-50 object-contain"/>)}</div></div>}
+ {adjuntos.length>0&&<div className="border-t border-slate-100 p-5"><h3 className="mb-3 text-sm font-semibold text-slate-700">Archivos adjuntos ({adjuntos.length})</h3><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{adjuntos.map(({contentType, contenidoBase64},i)=>contentType === 'application/pdf' ?
+   <PdfGuardado key={i} contenido={contenidoBase64} nombre={'RP-'+detalle.numero+'-'+(i+1)+'.pdf'} /> :
+   <img key={i} src={'data:'+contentType+';base64,'+contenidoBase64} alt={`Foto del pago ${i+1}`} className="h-56 w-full rounded-lg border border-slate-200 bg-slate-50 object-contain"/>)}</div></div>}
  </section>}
  {anulando&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Anular pago"><div className="w-full max-w-md rounded-xl bg-white p-5 space-y-3"><h2 className="text-lg font-bold">Anular RP-{anulando.numero}</h2><p>El pago conservará su historial y el motivo de anulación.</p><label className="block">Motivo obligatorio<textarea className={input+' min-h-24'} maxLength={500} value={motivo} onChange={e=>setMotivo(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<button className={button+' text-red-700'} disabled={busy||!motivo.trim()} onClick={()=>ejecutar(async()=>{await api.post(base+'/'+anulando.id+'/anular',{motivo});setAnulando(null);setDetalle(null);setRevision(n=>n+1)})}>Confirmar anulación</button><button className={button} disabled={busy} onClick={()=>setAnulando(null)}>Cancelar</button></div></div>}
  </div>

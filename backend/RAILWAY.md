@@ -75,7 +75,11 @@ Las fotos (comprobantes de compras y remitos firmados de entregas) se guardan en
 El rol `encargado` combina Pedidos, Ventas, Cuenta Corriente y sus propias
 liquidaciones con Pedidos a preparar y Pedidos a entregar. Puede consultar todas
 las carteras y cargar/editar pedidos pendientes para cualquier cliente, conservando
-el vendedor comercial. No habilita facturación, cobros, stock ni administración.
+el vendedor comercial. Puede anular cualquier venta, revisar la constancia y resolver devoluciones o pérdidas.
+La anulación mantiene los efectos sobre pagos, stock, comisiones y notas de crédito.
+No concede acceso general a Facturación, Cobranzas, Stock ni Administración.
+Los vendedores pueden descargar remitos y facturas de las cuentas de su cartera,
+incluidas las facturas libres vinculadas y ventas de otros vendedores.
 
 La migración `20261212120000_ManuelEncargado` asigna este rol al usuario
 `manuel.gonzalez@kimarcompany.com.ar` en bases existentes. El seed también lo crea

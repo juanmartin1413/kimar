@@ -19,7 +19,7 @@ public class VentaDocumentosController(KimarDbContext db, FiscalConfig config) :
         if (User.FindFirst("rol")?.Value == Roles.Vendedor)
         {
             var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            query = query.Where(v => v.Vendedor.UsuarioId == userId);
+            query = query.Where(v => v.Vendedor.UsuarioId == userId || (v.Cliente.Vendedor != null && v.Cliente.Vendedor.UsuarioId == userId));
         }
         return query;
     }
@@ -42,12 +42,11 @@ public class VentaDocumentosController(KimarDbContext db, FiscalConfig config) :
         var venta = await VentasPermitidas().Include(v => v.Comprobantes).FirstOrDefaultAsync(v => v.Id == id);
         if (venta is null) return NotFound();
         // El número mostrado en la venta identifica su factura vigente, nunca una nota de crédito.
-        var factura = venta.Comprobantes.Where(c => c.Tipo == 1 && c.Estado == "autorizado")
-            .FirstOrDefault(c => $"{c.PuntoVenta:D5}-{c.Numero:D8}" == venta.NroFactura);
+        var factura = DocumentosCuenta.FacturaVenta(venta);
         if (factura is null) return Conflict(new { error = "La venta todavía no tiene una factura emitida disponible para descargar." });
-        if (factura.RutaPdf is null || !System.IO.File.Exists(Path.Combine(config.StorageRoot, factura.RutaPdf)))
+        if (!DocumentosCuenta.Disponible(factura, config))
             return Conflict(new { error = "El PDF todavía no está disponible. Podés regenerarlo desde Facturación." });
-        var bytes = await System.IO.File.ReadAllBytesAsync(Path.Combine(config.StorageRoot, factura.RutaPdf), HttpContext.RequestAborted);
+        var bytes = await System.IO.File.ReadAllBytesAsync(Path.Combine(config.StorageRoot, factura.RutaPdf!), HttpContext.RequestAborted);
         Response.Headers.CacheControl = "private, no-store";
         return File(bytes, "application/pdf", $"FC-A-{venta.NroFactura}.pdf");
     }

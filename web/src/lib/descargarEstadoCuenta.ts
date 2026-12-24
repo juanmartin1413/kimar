@@ -32,8 +32,18 @@ export function crearPdf(datos: ReturnType<typeof prepararEstadoCuenta>, imagen?
   let y = inicio
   autoTable(pdf, {
     startY: inicio, margin: { top: 33, bottom: 24, left: 10, right: 10 },
-    head: [['FECHA', 'CONCEPTO', 'REMITO', 'FACTURA', 'TOTAL', 'VENCE', 'ESTADO']],
-    body: filas, rowPageBreak: 'avoid',
+    head: [['FECHA', 'CONCEPTO', 'REMITO', 'FACTURA', 'SALDO', 'VENCE', 'ESTADO']],
+    body: filas.flatMap(({ columnas, detalle }) => {
+      // Un bloque por operación. Repetir la referencia si hay muchos pagos.
+      const rows: import('jspdf-autotable').RowInput[] = [columnas]
+      for (let k = 0; k < detalle.length; k += 25) {
+        const ref = columnas[3] !== '—' ? 'FC ' + columnas[3] : columnas[2] !== '—' ? 'Rem. ' + columnas[2] : columnas[0]
+        rows.push([{ colSpan: 7, content: ref + ' · ' + detalle.slice(k, k + 25).join('\n'),
+          styles: { halign: 'left', textColor: color.carbon, fillColor: color.rowAlt,
+            cellPadding: { left: 7, top: 1, bottom: 2, right: 2 } } }])
+      }
+      return rows
+    }), rowPageBreak: 'avoid',
     styles: { fontSize: 7.5, cellPadding: 1.6, textColor: color.carbon, valign: 'middle' },
     headStyles: { fillColor: color.gold, textColor: color.navy },
     alternateRowStyles: { fillColor: color.rowAlt },

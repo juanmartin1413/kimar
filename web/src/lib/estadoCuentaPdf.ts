@@ -3,7 +3,7 @@ import { Cliente, Venta } from './types'
 import { formatFecha, formatPesoFiscal as formatPeso, today } from './format'
 import { brandPdf } from './brandPdf'
 import { kimarContact } from './contact'
-import { saldoVenta, proximoVencimiento } from './cuentaCorriente'
+import { movimientosCuenta, origenCuenta, estadoMovimiento } from './cuentaCorriente'
 
 function direccionCliente(cliente: Cliente): string {
   const partes = [
@@ -32,22 +32,28 @@ export interface EstadoCuenta {
 
 export function prepararEstadoCuenta({ cliente, ventas, saldoAFavor = 0, pendienteRecepcion = 0, externas = [] }: EstadoCuenta) {
   const direccion = direccionCliente(cliente)
-  const pendientes = externas.filter(d=>d.saldo>0)
-  const fechas = ventas.map(v => proximoVencimiento(v)).concat(pendientes.map(d=>d.datos.vencimiento)).filter((f): f is string => !!f).sort()
-  const proximoVence = fechas[0]
-  const saldoTotal = pendientes.reduce((s,d)=>s+d.saldo,0) + ventas.reduce((s, v) => s + saldoVenta(v), 0)
-
-  const filas = pendientes.map(({ datos, saldo, nroFactura }) => [
-    formatFecha(datos.fechaOperacion),
-    datos.items.map(i => `${i.cantidad} ${i.unidad} ${i.descripcion}`).join(', ') || 'Deuda',
-    datos.remito || '—', nroFactura || '—', formatPeso(saldo), formatFecha(datos.vencimiento),
-    saldo < datos.total ? 'Parcial' : 'Pendiente',
-  ])
-  for (const v of ventas) {
-    const vence = proximoVencimiento(v)
-    filas.push([formatFecha(v.fechaEntrega), conceptoVenta(v), v.nroRemito || '—', v.nroFactura || '—',
-      formatPeso(saldoVenta(v)), vence ? formatFecha(vence) : '—', v.estado === 'cobrado_parcial' ? 'Parcial' : 'Pendiente'])
-  }
+  const pendientes = movimientosCuenta(ventas, externas).filter(m => !m.anulada && m.saldo > 0.005)
+  const proximoVence = pendientes.map(m => m.vence).filter((f): f is string => !!f).sort()[0]
+  const saldoTotal = pendientes.reduce((s, m) => s + m.saldo, 0)
+  const filas = pendientes.map(m => {
+    const concepto = m.venta ? conceptoVenta(m.venta) :
+      m.externa?.datos.items.map(i => i.cantidad + ' ' + i.unidad + ' ' + i.descripcion).join(', ') || 'Deuda'
+    const columnas = [
+      formatFecha(m.fecha), origenCuenta[m.origen] + '\n' + concepto,
+      m.remito || '—', m.factura || '—', formatPeso(m.saldo),
+      m.vence ? formatFecha(m.vence) : '—', estadoMovimiento(m),
+    ]
+    const detalle: string[] = []
+    if (m.total - m.saldo > 0.005) {
+      detalle.push('Importe original: ' + formatPeso(m.total))
+      if (m.credito > 0) detalle.push('Crédito aplicado: -' + formatPeso(m.credito))
+      for (const p of m.pagos) {
+        detalle.push([p.historico ? 'Pago histórico' : 'Pago', formatFecha(p.fecha), p.formaPago, '-' + formatPeso(p.monto)].filter(Boolean).join(' · '))
+      }
+      detalle.push('Saldo pendiente: ' + formatPeso(m.saldo))
+    }
+    return { columnas, detalle }
+  })
   return { cliente, direccion, filas, proximoVence, saldoTotal, saldoAFavor, pendienteRecepcion, fecha: today() }
 }
 
@@ -58,7 +64,8 @@ function escapar(s: string) {
 export function buildEstadoCuentaHTML(estado: EstadoCuenta) {
   const { cliente, direccion, filas, proximoVence, saldoTotal, saldoAFavor, pendienteRecepcion, fecha } = prepararEstadoCuenta(estado)
   const rows = filas.map((fila, i) =>
-    `<tr style="background:${i % 2 ? brandPdf.rowAlt : '#fff'}">${fila.map(s => '<td>' + escapar(s) + '</td>').join('')}</tr>`
+    `<tr style="background:${i % 2 ? brandPdf.rowAlt : '#fff'}">${fila.columnas.map(s => '<td>' + escapar(s) + '</td>').join('')}</tr>` +
+    (fila.detalle.length ? '<tr><td colspan="7" style="text-align:left;color:#334155;font-weight:normal;padding:6px 16px 12px">' + fila.detalle.map(escapar).join('<br>') + '</td></tr>' : '')
   ).join('')
   return `<!DOCTYPE html>
 <html lang="es">
@@ -72,7 +79,7 @@ export function buildEstadoCuentaHTML(estado: EstadoCuenta) {
     table{width:100%;border-collapse:collapse;table-layout:fixed;font:11px ${brandPdf.fontBody}}
     td,th{padding:8px 4px;text-align:center;overflow-wrap:anywhere}
     th{background:${brandPdf.gold};color:${brandPdf.navy};font-size:10px}
-    td:nth-child(2),th:nth-child(2){width:26%;text-align:left}
+    td:nth-child(2),th:nth-child(2){width:26%;text-align:left;white-space:pre-line}
     td:nth-child(5),th:nth-child(5){width:16%;text-align:right;font-weight:bold}
     td:last-child{color:#b91c1c;font-weight:bold}
     tr{break-inside:avoid}
@@ -110,7 +117,7 @@ export function buildEstadoCuentaHTML(estado: EstadoCuenta) {
   </div>
 
   <div style="margin:20px 24px 0;border:1px solid ${brandPdf.light}">
-    <table><thead><tr><th>FECHA</th><th>CONCEPTO</th><th>REMITO</th><th>FACTURA</th><th>TOTAL</th><th>VENCE</th><th>ESTADO</th></tr></thead>
+    <table><thead><tr><th>FECHA</th><th>CONCEPTO</th><th>REMITO</th><th>FACTURA</th><th>SALDO</th><th>VENCE</th><th>ESTADO</th></tr></thead>
       <tbody>${rows}</tbody></table>
   </div>
 

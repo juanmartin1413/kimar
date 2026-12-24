@@ -38,7 +38,7 @@ test('no consultar recursos prohibidos para vendedor, depósito o repartidor', (
 
 test('encargado carga datos comerciales y conserva los límites de gestión', () => {
   assert.deepEqual(resourcesForRoute('/interno/pedidos/nuevo', 'encargado'), ['pedidos', 'clientes', 'vendedores', 'productos', 'ventas'])
-  assert.deepEqual(resourcesForRoute('/interno/cuenta-corriente', 'encargado'), ['clientes', 'vendedores', 'ventas'])
+  assert.deepEqual(resourcesForRoute('/interno/cuenta-corriente', 'encargado'), ['clientes', 'vendedores'])
   for (const key of ['usuarios', 'stockPorProducto', 'compras', 'proveedores']) assert.equal(resourceRoles[key].includes('encargado'), false)
   assert.deepEqual(resourcesForRoute('/interno/vendedores', 'admin'), [])
 })

@@ -84,7 +84,15 @@ public class ImportarDeudasDiciembreTests
         f.Venta.Cliente = f.Cliente;
         f.Venta.FechaEntrega = new(2026,12,18);
         f.Venta.Total = 237000m;
-        f.AddPago(37000m);
+        // Esta base aún no tiene AnuladoEn ni DuplicadoConfirmado del modelo actual.
+        var pagoId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "PagosCliente"
+                ("Id", "OperacionId", "ClienteId", "UsuarioId", "Fecha", "Monto", "FormaPago", "Huella", "FechaCreacion")
+            VALUES ({pagoId}, {Guid.NewGuid()}, {f.Cliente.Id}, {f.User}, {FiscalRules.Hoy}, 37000, 'efectivo', '', now())
+            """);
+        var compromiso = new Cobranza { Venta = f.Venta, Cliente = f.Cliente, Monto = f.Venta.Total, Fecha = FiscalRules.Hoy };
+        db.Add(new ImputacionPago { PagoId = pagoId, Cobranza = compromiso, Monto = 37000m });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         await db.Database.MigrateAsync();

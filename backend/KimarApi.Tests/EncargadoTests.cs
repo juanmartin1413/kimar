@@ -61,6 +61,14 @@ public class EncargadoTests
     public void AutorizacionPermiteComercialYLogisticaSinAdministracion()
     {
         Assert.IsTrue(Roles.EsValido(Roles.Encargado));
+        foreach (var metodo in new[] { "Preview", "Confirmar", "Resolver" })
+        {
+            Assert.IsTrue(Permitido<AnulacionesController>(metodo, Roles.Encargado));
+            Assert.IsFalse(Permitido<AnulacionesController>(metodo, Roles.Vendedor));
+        }
+        Assert.IsTrue(Permitido<AnulacionesController>("Detalle", Roles.Encargado));
+        Assert.IsTrue(Permitido<AnulacionesController>("Pdf", Roles.Encargado));
+        Assert.IsFalse(Permitido<AnulacionesController>("Reporte", Roles.Encargado));
         Assert.IsTrue(Permitido<PedidosController>(nameof(PedidosController.Create), Roles.Encargado));
         Assert.IsTrue(Permitido<PedidosController>(nameof(PedidosController.UpdateCompleto), Roles.Encargado));
         Assert.IsTrue(Permitido<VentasController>(nameof(VentasController.GetAll), Roles.Encargado));

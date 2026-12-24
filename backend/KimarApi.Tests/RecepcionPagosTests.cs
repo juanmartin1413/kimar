@@ -121,12 +121,17 @@ public class RecepcionPagosTests
     public async Task MultiplesFotosHoraYCompatibilidad() {
         await using var f = await Fixture.Create(); var c = Controller(f.Db, f.User);
         var foto = new RecepcionFoto("image/png", Convert.ToBase64String(new byte[] {137,80,78,71,13,10,26,10,0}));
-        var req = Req(f) with { Hora = new TimeOnly(14,35), Archivos = [foto, foto] };
+        var pdf = new RecepcionFoto("application/pdf", Convert.ToBase64String("%PDF-1.4\n%%EOF"u8));
+        Assert.IsInstanceOfType(await c.Crear(Req(f) with { Archivos = [foto with { ContentType = "application/pdf" }] }), typeof(BadRequestObjectResult));
+        var req = Req(f) with { Hora = new TimeOnly(14,35), Archivos = [foto, pdf] };
         var id = Json(await c.Crear(req)).GetProperty("id").GetGuid();
         await c.Crear(req);
         Assert.AreEqual(2, await f.Db.RecepcionPagoArchivos.CountAsync());
         Assert.AreEqual(new TimeOnly(14,35), (await f.Db.RecepcionesPago.SingleAsync()).Hora);
         var lista = Json(await c.Archivos(id)); Assert.AreEqual(2, lista.GetArrayLength());
+        var guardado = Json(await c.Archivo(id, lista[1].GetProperty("id").GetGuid()));
+        Assert.AreEqual(pdf.ContenidoBase64, guardado.GetProperty("contenidoBase64").GetString());
+        Assert.AreEqual(pdf.ContentType, guardado.GetProperty("contentType").GetString());
         var archivoId = lista[0].GetProperty("id").GetGuid();
         Assert.IsInstanceOfType(await c.Archivo(id, archivoId), typeof(OkObjectResult));
         Assert.IsInstanceOfType(await Controller(f.Db, Guid.NewGuid(), "vendedor").Archivo(id, archivoId), typeof(NotFoundResult));

@@ -5,7 +5,7 @@ import ts from 'typescript'
 
 const source = await readFile(new URL('../src/lib/permisos.ts', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022 } }).outputText
-const { rutaPermitida, homePorRol, canManageData, canGestionarClientes, canSeeComisiones, canVerPreparacion, canGestionarEntrega, canVerEntregas, canVerStock } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+const { rutaPermitida, homePorRol, canAnularVenta, canManageData, canGestionarClientes, canSeeComisiones, canVerPreparacion, canGestionarEntrega, canVerEntregas, canVerStock } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 
 test('encargado puede crear y editar clientes sin extender el permiso a vendedores', () => {
   for (const rol of ['admin', 'gestor', 'encargado', 'vendedor', 'deposito', 'repartidor']) {
@@ -51,4 +51,10 @@ test('vendedor consulta ventas pero no accede al alta', () => {
   assert.equal(rutaPermitida('admin', '/interno/configuracion'), true)
   assert.equal(rutaPermitida('deposito', '/interno/stock'), true)
   assert.equal(rutaPermitida('repartidor', '/interno/ventas'), false)
+})
+
+test('anular ventas es un permiso independiente de administración', () => {
+  for (const rol of ['admin','gestor','encargado']) assert.equal(canAnularVenta(rol), true)
+  for (const rol of ['vendedor','deposito','repartidor']) assert.equal(canAnularVenta(rol), false)
+  assert.equal(canManageData('encargado'), false)
 })

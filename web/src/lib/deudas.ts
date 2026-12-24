@@ -7,6 +7,7 @@ export type Datos = {
   items: Linea[]; historicos: Historico[]
 }
 export type Externa = {
+  facturaDisponible?: boolean
   id: string; clienteId: string; clienteNombre: string; revisionId: string; origen: string
   estado: string; datos: Datos; pagos: Historico[]; saldo: number; editable: boolean; nroFactura?: string
 }

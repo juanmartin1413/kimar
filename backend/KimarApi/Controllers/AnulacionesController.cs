@@ -13,28 +13,28 @@ public class AnulacionesController(AnulacionService servicio, KimarDbContext db)
 {
     private Guid UsuarioId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    [HttpPost("{id:guid}/anulacion/preview"), Authorize(Roles = Roles.Gestion)]
+    [HttpPost("{id:guid}/anulacion/preview"), Authorize(Roles = Roles.AnularVenta)]
     public async Task<IActionResult> Preview(Guid id)
     {
         var v = await servicio.Consulta.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
         return v == null ? NotFound() : Ok(await servicio.Revisar(v));
     }
 
-    [HttpPost("{id:guid}/anulacion"), Authorize(Roles = Roles.Gestion)]
+    [HttpPost("{id:guid}/anulacion"), Authorize(Roles = Roles.AnularVenta)]
     public async Task<IActionResult> Confirmar(Guid id, SolicitudAnulacion req)
     {
         await servicio.Confirmar(id, req, UsuarioId);
         return await Detalle(id);
     }
 
-    [HttpPost("{id:guid}/anulacion/devoluciones"), Authorize(Roles = Roles.Gestion)]
+    [HttpPost("{id:guid}/anulacion/devoluciones"), Authorize(Roles = Roles.AnularVenta)]
     public async Task<IActionResult> Resolver(Guid id, ResolverDestino req)
     {
         await servicio.Resolver(id, req, UsuarioId);
         return await Detalle(id);
     }
 
-    [HttpGet("{id:guid}/anulacion"), Authorize(Roles = Roles.Gestion + ",vendedor,repartidor")]
+    [HttpGet("{id:guid}/anulacion"), Authorize(Roles = Roles.AnularVenta + ",vendedor,repartidor")]
     public async Task<IActionResult> Detalle(Guid id)
     {
         var q = servicio.Consulta.AsNoTracking().Where(v => v.Id == id && v.Anulacion != null);
@@ -51,7 +51,7 @@ public class AnulacionesController(AnulacionService servicio, KimarDbContext db)
             lineas = AnulacionService.Lineas(v), historial = AnulacionService.Historial(v) });
     }
 
-    [HttpGet("{id:guid}/anulacion/pdf"), Authorize(Roles = Roles.Gestion + ",vendedor")]
+    [HttpGet("{id:guid}/anulacion/pdf"), Authorize(Roles = Roles.AnularVenta + ",vendedor")]
     public async Task<IActionResult> Pdf(Guid id)
     {
         var q = servicio.Consulta.AsNoTracking().Include(v => v.Cliente).Where(v => v.Id == id && v.Anulacion != null);

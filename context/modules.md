@@ -7,8 +7,10 @@ propias liquidaciones de comisiones, Pedidos a preparar y Pedidos a entregar.
 Puede cargar y editar pedidos pendientes para clientes de cualquier cartera y
 operar preparación, asignación de reparto y documentación de entregas. Cargar un
 pedido no cambia el vendedor del cliente ni atribuye su comisión al encargado.
-Mantiene las restricciones del vendedor para registrar ventas, cobrar, facturar y
-administrar datos. Manuel Gonzalez (Manolo) recibe este rol conservando su cartera
+Puede registrar ventas y anular cualquier venta, consultar la constancia y resolver
+devoluciones o pérdidas. La anulación conserva los ajustes de stock, pagos y comisiones
+y genera la nota de crédito cuando corresponde. No concede permisos generales
+de administración o facturación. Manuel Gonzalez (Manolo) recibe este rol conservando su cartera
 y su historial. No se agrega acceso al módulo Stock.
 
 El módulo Vendedores se retira de la interfaz; su URL redirige a Clientes.
@@ -23,7 +25,7 @@ Las secciones siguientes describen la especificación inicial del sistema.
 |--------|-------|--------|----------|
 | Dashboard | ✅ (completo) | ❌ | ❌ |
 | Clientes | ✅ | ✅ | ✅ (solo lectura) |
-| Cuenta Corriente | ✅ | ✅ | ❌ |
+| Cuenta Corriente | ✅ | ✅ | ✅ (su cartera) |
 | Pedidos | ✅ | ✅ | ✅ (solo los suyos) |
 | Ventas | ✅ | ✅ | ❌ |
 | Cobranzas | ✅ | ✅ | ❌ |
@@ -62,16 +64,18 @@ Teléfonos:
 - Placeholder sugiere formato: 011 15-XXXX-XXXX
 
 ## Módulo 3: Cuenta Corriente
-**Acceso**: Admin, Gestor
 
-Vistas:
-1. **Vista consolidada**: Todos los clientes con su saldo, agrupados por vendedor
-   - Color rojo: DEBE (saldo pendiente)
-   - Color verde: al día (sin deuda)
-   - Color naranja: PAGADO PERO NO ENTREGADO FÍSICAMENTE
-   - Total por vendedor y total general
-2. **Vista por cliente**: Detalle de todas las ventas de un cliente
-   - Columnas: Fecha, Pedido/Productos, N° Remito, N° Factura, Total, Vence, Estado, Observaciones
+Admin, gestor y encargado consultan todas las carteras. El vendedor consulta
+a sus clientes asignados, incluso las ventas de otros vendedores. Pueden descargar
+remitos y facturas disponibles, incluidas las facturas libres vinculadas.
+
+La pantalla mezcla deudas manuales, facturas libres y ventas por sistema por fecha
+de operación descendente. Incluye saldadas y anuladas. La vista previa y el PDF
+solo incluyen pendientes y detallan el importe original, los pagos aplicados
+y el saldo restante de las operaciones parciales.
+
+Recepción de pagos admite hasta 10 imágenes o PDF de hasta 8 MB cada uno.
+Solo se comprimen imágenes. La cámara sigue siendo exclusiva para fotos.
 
 ## Módulo 4: Pedidos
 **Acceso**: Admin, Gestor, Vendedor
