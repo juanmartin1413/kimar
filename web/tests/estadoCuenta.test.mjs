@@ -29,7 +29,7 @@ test('Ver presenta los movimientos y el saldo neto sin abrir impresión', () => 
   assert.doesNotMatch(html, /window\.print|<script/)
   assert.match(html, /Producto &lt;especial&gt;/)
   assert.match(html, /Deuda/)
-  assert.match(html, /Saldo neto: .*1\.?200,00/)
+  assert.match(html, /Saldo neto<\/small><b>.*1\.?200,00/)
 })
 
 test('El PDF conserva los movimientos de varias páginas y el resumen final', () => {
@@ -40,8 +40,8 @@ test('El PDF conserva los movimientos de varias páginas y el resumen final', ()
   assert.ok(pdf.getNumberOfPages() > 1)
   const contenido = pdf.output()
   assert.ok(contenido.startsWith('%PDF-'))
-  assert.equal(contenido.match(/\(R-\d+\)/g).length, 85)
-  assert.ok(contenido.indexOf('Saldo neto') > contenido.indexOf('(R-84)'))
+  assert.equal(contenido.match(/\(Remito R-\d+\)/g).length, 85)
+  assert.ok(contenido.indexOf('Saldo neto') > contenido.indexOf('(Remito R-84)'))
   assert.match(contenido, /85\.200,00/)
 })
 
@@ -53,11 +53,11 @@ test('Un cliente al día tiene un estado de cuenta de una página', () => {
 
 test('Orden común, vencimientos, historial y desglose de pagos sin duplicar saldos', () => {
   const { movimientosCuenta, estadoMovimiento } = require('../src/lib/cuentaCorriente.ts')
-  const venta = { ...estado.ventas[0], id: 'venta', total: 10000000, cobranzas: [
+  const venta = { ...estado.ventas[0], id: 'venta', nroRemito: '5045', total: 10000000, cobranzas: [
     { estado: 'pendiente', monto: 5000000, fecha: '2026-12-25' },
     { estado: 'cobrado', fecha: '2026-12-16', formaPago: 'transferencia', monto: 5000000 },
   ] }
-  const libre = { ...estado.externas[0], id: 'fc', origen: 'libre', saldo: 100,
+  const libre = { ...estado.externas[0], id: 'fc', nroFactura: '00001-00000042', origen: 'libre', saldo: 100,
     datos: { ...estado.externas[0].datos, fechaOperacion: '2026-12-17',
       historicos: [{ fecha: '2026-12-17', formaPago: 'efectivo', monto: 50 }] },
     pagos: [{ fecha: '2026-12-18', formaPago: 'cheque', monto: 100 }] }
@@ -66,14 +66,18 @@ test('Orden común, vencimientos, historial y desglose de pagos sin duplicar sal
   const lista = movimientosCuenta(cuenta.ventas, cuenta.externas)
   assert.deepEqual(lista.map(estadoMovimiento), ['Parcial','Anulada','Pagada','Parcial','Pendiente'])
   const datos = prepararEstadoCuenta(cuenta)
-  assert.deepEqual(datos.filas.map(f => f.columnas[0]), ['17/12/2026','15/12/2026','14/12/2026'])
-  assert.equal(datos.filas[1].columnas[5], '25/12/2026')
+  assert.deepEqual(datos.filas.map(f => f.fecha), ['17/12/2026','15/12/2026','14/12/2026'])
+  assert.equal(datos.filas[1].vence, '25/12/2026')
   assert.equal(datos.saldoTotal, 5000350)
-  assert.match(datos.filas[0].detalle.join(' '), /Pago histórico.*efectivo.*cheque/)
-  assert.match(datos.filas[1].detalle.join(' '), /10\.000\.000,00.*transferencia.*5\.000\.000,00.*Saldo pendiente.*5\.000\.000,00/)
+  assert.match(datos.filas[0].pagos.map(p => p.texto).join(' '), /Efectivo.*Cheque/)
+  assert.match(datos.filas[1].original, /10\.000\.000,00/)
+  assert.match(datos.filas[1].pagos[0].importe, /- .*5\.000\.000,00/)
+  assert.match(datos.filas[1].saldo, /5\.000\.000,00/)
   for (const doc of [crearPdf(datos).output(), buildEstadoCuentaHTML(cuenta)]) {
-    assert.ok(doc.indexOf('Factura libre') < doc.indexOf('Venta por sistema'))
-    assert.ok(doc.includes('transferencia') && doc.includes('cheque'))
+    assert.doesNotMatch(doc, /Factura libre|Venta por sistema|Manual|Pago histórico/i)
+    assert.ok(doc.includes('Factura 00001-00000042') && doc.includes('Remito 5045'))
+    assert.ok(doc.indexOf('Factura 00001-00000042') < doc.indexOf('Remito 5045'))
+    assert.ok(doc.includes('Transferencia') && doc.includes('Cheque'))
   }
 })
 
@@ -88,6 +92,6 @@ test('Un pago por línea aunque una sola operación ocupe varias páginas', () =
   const pdf = crearPdf(datos)
   assert.ok(pdf.getNumberOfPages() > 1)
   const output = pdf.output()
-  assert.equal(output.match(/medio-\d{3}/g).length, pagos.length)
-  assert.ok(output.indexOf('medio-089') < output.indexOf('Saldo neto'))
+  assert.equal(output.match(/Medio-\d{3}/g).length, pagos.length)
+  assert.ok(output.indexOf('Medio-089') < output.indexOf('Saldo neto'))
 })

@@ -3,7 +3,7 @@ import { Cliente, Venta } from './types'
 import { formatFecha, formatPesoFiscal as formatPeso, today } from './format'
 import { brandPdf } from './brandPdf'
 import { kimarContact } from './contact'
-import { movimientosCuenta, origenCuenta, estadoMovimiento } from './cuentaCorriente'
+import { movimientosCuenta } from './cuentaCorriente'
 
 function direccionCliente(cliente: Cliente): string {
   const partes = [
@@ -38,21 +38,20 @@ export function prepararEstadoCuenta({ cliente, ventas, saldoAFavor = 0, pendien
   const filas = pendientes.map(m => {
     const concepto = m.venta ? conceptoVenta(m.venta) :
       m.externa?.datos.items.map(i => i.cantidad + ' ' + i.unidad + ' ' + i.descripcion).join(', ') || 'Deuda'
-    const columnas = [
-      formatFecha(m.fecha), origenCuenta[m.origen] + '\n' + concepto,
-      m.remito || '—', m.factura || '—', formatPeso(m.saldo),
-      m.vence ? formatFecha(m.vence) : '—', estadoMovimiento(m),
-    ]
-    const detalle: string[] = []
-    if (m.total - m.saldo > 0.005) {
-      detalle.push('Importe original: ' + formatPeso(m.total))
-      if (m.credito > 0) detalle.push('Crédito aplicado: -' + formatPeso(m.credito))
-      for (const p of m.pagos) {
-        detalle.push([p.historico ? 'Pago histórico' : 'Pago', formatFecha(p.fecha), p.formaPago, '-' + formatPeso(p.monto)].filter(Boolean).join(' · '))
-      }
-      detalle.push('Saldo pendiente: ' + formatPeso(m.saldo))
+    const referencia = [
+      m.remito && 'Remito ' + m.remito, m.factura && 'Factura ' + m.factura,
+    ].filter(Boolean).join(' · ') || 'Operación'
+    const pagos = m.pagos.map(p => ({
+      texto: ['Pago imputado', formatFecha(p.fecha), p.formaPago && p.formaPago[0].toUpperCase() + p.formaPago.slice(1)]
+        .filter(Boolean).join('     '),
+      importe: '- ' + formatPeso(p.monto),
+    }))
+    if (m.credito > 0) pagos.unshift({ texto: 'Crédito aplicado', importe: '- ' + formatPeso(m.credito) })
+    return {
+      fecha: formatFecha(m.fecha), referencia, concepto, vence: m.vence ? formatFecha(m.vence) : '—',
+      original: formatPeso(m.total), saldo: formatPeso(m.saldo), pagos,
+      estado: pagos.length ? 'Pago parcial' : 'Pendiente',
     }
-    return { columnas, detalle }
   })
   return { cliente, direccion, filas, proximoVence, saldoTotal, saldoAFavor, pendienteRecepcion, fecha: today() }
 }
@@ -63,10 +62,15 @@ function escapar(s: string) {
 
 export function buildEstadoCuentaHTML(estado: EstadoCuenta) {
   const { cliente, direccion, filas, proximoVence, saldoTotal, saldoAFavor, pendienteRecepcion, fecha } = prepararEstadoCuenta(estado)
-  const rows = filas.map((fila, i) =>
-    `<tr style="background:${i % 2 ? brandPdf.rowAlt : '#fff'}">${fila.columnas.map(s => '<td>' + escapar(s) + '</td>').join('')}</tr>` +
-    (fila.detalle.length ? '<tr><td colspan="7" style="text-align:left;color:#334155;font-weight:normal;padding:6px 16px 12px">' + fila.detalle.map(escapar).join('<br>') + '</td></tr>' : '')
-  ).join('')
+  const rows = filas.map(f => `
+    <section class="row ${f.pagos.length ? 'partial' : ''}">
+      <div class="grid">
+        <span>${f.fecha}</span><b>${escapar(f.referencia)}</b><span>${f.vence}</span>
+        <span>${f.original}</span><strong>${f.saldo}</strong>
+      </div>
+      <div class="desc"><span>${escapar(f.concepto)}</span><b>${f.estado}</b></div>
+      ${f.pagos.map(p => `<div class="pay"><span>${escapar(p.texto)}</span><b>${p.importe}</b></div>`).join('')}
+    </section>`).join('')
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -74,70 +78,56 @@ export function buildEstadoCuentaHTML(estado: EstadoCuenta) {
   <title>Kimar - Estado de Cuenta - ${escapar(cliente.nombre)}</title>
   <style>
     *{margin:0;padding:0;box-sizing:border-box}
-    @page{size:A4 portrait;margin:0}
-    body{width:210mm;min-height:297mm;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;display:flex;flex-direction:column}
-    table{width:100%;border-collapse:collapse;table-layout:fixed;font:11px ${brandPdf.fontBody}}
-    td,th{padding:8px 4px;text-align:center;overflow-wrap:anywhere}
-    th{background:${brandPdf.gold};color:${brandPdf.navy};font-size:10px}
-    td:nth-child(2),th:nth-child(2){width:26%;text-align:left;white-space:pre-line}
-    td:nth-child(5),th:nth-child(5){width:16%;text-align:right;font-weight:bold}
-    td:last-child{color:#b91c1c;font-weight:bold}
-    tr{break-inside:avoid}
+    @page{size:A4 portrait;margin:9mm}
+    body{width:210mm;padding:9mm;color:${brandPdf.navy};font:12px ${brandPdf.fontBody};font-variant-numeric:tabular-nums;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+    @media print{body{width:auto;padding:0}}
+    header,.brand,.desc,.pay,.totals,.extra{display:flex;justify-content:space-between;align-items:center}
+    header{padding-bottom:15px;border-bottom:3px solid ${brandPdf.navy}}
+    .brand{gap:12px}img{width:51px;height:51px;border-radius:50%}
+    h1{font:bold 24px ${brandPdf.fontHeading};letter-spacing:5px}
+    small{font-size:9px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:#526b6a}
+    h2{font-size:19px;margin-bottom:5px}.right{text-align:right}
+    .client{margin:22px 0;line-height:1.5;color:#475b5d}
+    .client b{display:block;font-size:16px;color:${brandPdf.navy}}
+    .grid{display:grid;grid-template-columns:12% 38% 13% 18% 19%;align-items:baseline;overflow-wrap:anywhere}
+    .grid>*:nth-child(n+4){text-align:right}.grid>b{padding-right:8px}
+    .head{background:${brandPdf.navy};color:white;padding:11px 12px;font-weight:bold;font-size:10px;letter-spacing:.45px;border-bottom:3px solid ${brandPdf.gold}}
+    .row{padding:14px 12px;border-bottom:1px solid #d6dfdd;break-inside:avoid;line-height:16px}
+    .grid strong{font-size:14px}.desc{margin:5px 0 0 12%;color:#475b5d;font-size:11.5px;align-items:start}
+    .desc span{width:74%;overflow-wrap:anywhere}.desc b{font-size:10px}
+    .partial{background:${brandPdf.rowAlt};border-left:3px solid ${brandPdf.gold};padding-left:9px}
+    .partial .desc b{color:#8c590c}
+    .pay{margin:9px 19% 0 12%;padding:7px 0 0 21px;border-top:1px solid #e2dece;position:relative;color:#17644e;break-inside:avoid}
+    .pay span{white-space:pre-wrap}.pay b{white-space:nowrap}
+    .pay:before{content:"";position:absolute;top:0;left:3px;width:10px;height:15px;border:solid #739588;border-width:0 0 1.5px 1.5px;border-radius:0 0 0 4px}
+    .pay+.pay{margin-top:3px;border:0}
+    .summary{margin-top:20px;break-inside:avoid;border-top:2px solid ${brandPdf.navy}}
+    .totals{background:#f0f5f4;padding:15px 13px}.totals b{display:block;font-size:14px;margin-top:5px}
+    .totals .right b{font-size:20px}.extra{padding:6px 13px;border-bottom:1px solid #d6dfdd}
   </style>
 </head>
 <body>
-
-  <!-- Header -->
-  <div style="background:#fff;padding:24px 32px 14px;display:flex;align-items:center;gap:24px">
-    <div style="width:64px;height:64px;border-radius:50%;overflow:hidden;flex-shrink:0;border:2px solid ${brandPdf.gold}">
-      <img src="/logoLangoBackground.png" style="width:100%;height:100%;object-fit:cover" />
-    </div>
-    <div style="flex:1">
-      <div style="font-size:26px;font-weight:700;letter-spacing:8px;color:${brandPdf.navy};font-family:${brandPdf.fontHeading}">KIMAR</div>
-      <div style="font-size:8px;letter-spacing:4px;color:${brandPdf.gold};margin-top:2px;font-family:${brandPdf.fontHeading}">MARISCOS PREMIUM</div>
-    </div>
-    <div style="text-align:right;font-family:${brandPdf.fontBody}">
-      <div style="font-size:16px;font-weight:700;color:${brandPdf.navy};letter-spacing:2px">ESTADO DE CUENTA</div>
-      <div style="font-size:11px;color:#666;margin-top:2px">${formatFecha(fecha)}</div>
-    </div>
+  <header>
+    <div class="brand"><img alt="" src="/logoLangoBackground.png"><div><h1>KIMAR</h1><small>Mariscos premium</small></div></div>
+    <div class="right"><h2>Estado de cuenta</h2><small>${formatFecha(fecha)}</small></div>
+  </header>
+  <div class="client">
+    <b>${escapar(cliente.nombre)}</b>
+    ${direccion ? '<div>' + escapar(direccion) + '</div>' : ''}
+    ${[cliente.telefono1 && 'Tel. ' + cliente.telefono1, cliente.cuit && 'CUIT ' + cliente.cuit].filter((s): s is string => !!s).map(escapar).join(' · ')}
   </div>
-
-  <!-- Navy decorative band -->
-  <div style="background:${brandPdf.navy};height:16px;border-radius:0 0 50% 50%/0 0 12px 12px;margin:0 -6px"></div>
-
-  <!-- Cliente -->
-  <div style="margin:20px 24px 0;border:1px solid ${brandPdf.light};border-radius:8px;padding:14px 20px;font-family:${brandPdf.fontBody}">
-    <div style="font-size:9px;letter-spacing:1px;color:${brandPdf.sea};font-weight:700;margin-bottom:4px">CLIENTE</div>
-    <div style="font-size:14px;font-weight:700;color:${brandPdf.navy}">${escapar(cliente.nombre)}</div>
-    ${direccion ? `<div style="font-size:11px;color:#555;margin-top:2px">${escapar(direccion)}</div>` : ''}
-    <div style="display:flex;gap:24px;margin-top:6px;font-size:11px;color:#555">
-      ${cliente.telefono1 ? `<span>Tel: ${escapar(cliente.telefono1)}</span>` : ''}
-      ${cliente.cuit ? `<span>CUIT: ${escapar(cliente.cuit)}</span>` : ''}
+  <div class="grid head"><span>FECHA</span><span>OPERACIÓN</span><span>VENCE</span><span>IMPORTE ORIGINAL</span><span>SALDO PENDIENTE</span></div>
+  ${rows}
+  <div class="summary">
+    <div class="totals">
+      <div><small>Operaciones pendientes</small><b>${filas.length}</b></div>
+      <div><small>Próximo vencimiento</small><b>${proximoVence ? formatFecha(proximoVence) : '—'}</b></div>
+      <div class="right"><small>Saldo neto</small><b>${formatPeso(saldoTotal - saldoAFavor)}</b></div>
     </div>
+    <div class="extra"><span>Saldo pendiente</span><b>${formatPeso(saldoTotal)}</b></div>
+    <div class="extra"><span>Saldo a favor disponible</span><b>${formatPeso(saldoAFavor)}</b></div>
+    <div class="extra"><span>Recepciones pendientes de confirmación (no descontadas)</span><b>${formatPeso(pendienteRecepcion)}</b></div>
   </div>
-
-  <div style="margin:20px 24px 0;border:1px solid ${brandPdf.light}">
-    <table><thead><tr><th>FECHA</th><th>CONCEPTO</th><th>REMITO</th><th>FACTURA</th><th>SALDO</th><th>VENCE</th><th>ESTADO</th></tr></thead>
-      <tbody>${rows}</tbody></table>
-  </div>
-
-  <!-- Resumen -->
-  <div style="margin:20px 24px 0;border:1px solid ${brandPdf.light};border-radius:8px;overflow:hidden;font-family:${brandPdf.fontBody}">
-    <div style="background:${brandPdf.navy};color:#fff;font-size:11px;font-weight:700;letter-spacing:1px;padding:8px 16px">RESUMEN DE CUENTA</div>
-    <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:12px;border-bottom:1px solid ${brandPdf.light}">
-      <span style="color:#555">Operaciones pendientes</span><span style="font-weight:700;color:${brandPdf.navy}">${filas.length}</span>
-    </div>
-    <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:12px;border-bottom:1px solid ${brandPdf.light}">
-      <span style="color:#555">Próximo vencimiento</span><span style="font-weight:700;color:#b91c1c">${proximoVence ? formatFecha(proximoVence) : '—'}</span>
-    </div>
-    <div style="display:flex;justify-content:space-between;padding:8px 16px;font-size:13px">
-      <span style="color:#555;font-weight:700">Saldo pendiente</span><span style="font-weight:700;color:#b91c1c">${formatPeso(saldoTotal)}</span>
-    </div>
-  </div>
-
-  <p style="padding:16px 24px">Saldo a favor disponible: ${formatPeso(saldoAFavor)} · Saldo neto: ${formatPeso(saldoTotal - saldoAFavor)}</p><p style="padding:0 24px">Recepciones pendientes de confirmación (no descontadas): ${formatPeso(pendienteRecepcion)}</p>
-  <!-- Spacer -->
-  <div style="flex:1"></div>
 
   <!-- Footer -->
   <div style="margin:24px 24px 0;padding:10px 0;border-top:2px solid ${brandPdf.gold};text-align:center">
